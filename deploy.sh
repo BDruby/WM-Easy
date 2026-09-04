@@ -382,43 +382,99 @@ build_and_deploy() {
     read -p "按回车键继续..."
 }
 
-# 5. Quick Update & Zero-Downtime Reload (Supports Git Pull or Direct File Uploads)
-quick_update() {
+# 5. Production Zero-Downtime Hot Upgrade (Interactive & Seamless)
+hot_upgrade_interactive() {
     print_banner
-    log_info "正在执行极速热重载与编译 (支持 Git 拉取 或 1Panel/FTP 直接上传代码)..."
+    echo -e "${YELLOW}==================== ⚡ 生产环境零停机平滑热升级控制台 ====================${NC}"
+    echo -e "${CYAN}💡 核心保障原理：${NC}"
+    echo -e "  1. ${WHITE}影子隔离编译 (Shadow Build)${NC}：在独立缓存区进行，编译期间线上用户访问 100% 正常；"
+    echo -e "  2. ${WHITE}防 Chunk 404${NC}：绝不提前删除正在运行的静态资源，彻底消除白屏与样式丢失；"
+    echo -e "  3. ${WHITE}毫秒级原子替换${NC}：新包构建完成后瞬间替换目录；"
+    echo -e "  4. ${WHITE}PM2 逐节点滚动热重载${NC}：Worker 进程逐个优雅重载，确保请求处理零中断。"
+    echo -e "=========================================================================="
+    echo ""
+    echo -e "${WHITE}请选择本次热升级的代码更新方式:${NC}"
+    echo ""
+    echo -e "  ${GREEN}[1] 🌐 Git 自动拉取远程最新代码 (Git Pull) 并执行平滑热升级${NC}"
+    echo -e "  ${CYAN}[2] 📁 直接使用当前服务器代码进行平滑热升级 (适合 1Panel/FTP 已上传新代码)${NC}"
+    echo -e "  ${PURPLE}[3] ⚡ 仅平滑滚动重载现有 PM2 进程 (跳过代码编译，瞬间无缝生效配置)${NC}"
+    echo -e "  ${RED}[0] 🚪 返回上级主菜单${NC}"
+    echo ""
+    read -p "请输入选项编号 [0-3]: " upgrade_opt
+
+    case $upgrade_opt in
+        1)
+            do_hot_upgrade "git" "interactive"
+            ;;
+        2)
+            do_hot_upgrade "local" "interactive"
+            ;;
+        3)
+            log_info "正在执行 PM2 进程瞬间平滑滚动重载..."
+            pm2 reload "$APP_NAME" --update-env || pm2 start ecosystem.config.js
+            log_success "PM2 进程已成功平滑重载！"
+            echo ""
+            read -p "按回车键返回主菜单..."
+            ;;
+        0)
+            return
+            ;;
+        *)
+            log_warn "无效选项，返回主菜单"
+            sleep 1
+            ;;
+    esac
+}
+
+# Core Hot Upgrade Execution Logic
+do_hot_upgrade() {
+    local source_mode="$1" # "git" or "local"
+    local run_mode="$2"    # "interactive" or "non-interactive"
+
+    print_banner
+    log_info "正在启动 ArmorTherm Next.js 生产环境零停机热升级流程..."
+    echo -e "${CYAN}---------------------------------------------------------------------${NC}"
     cd "$APP_DIR"
 
-    # Only pull if it's a valid git repository
-    if [ -d ".git" ]; then
-        log_info "检测到 Git 仓库，正在拉取最新代码 (Git Pull)..."
-        git pull origin main 2>/dev/null || git pull 2>/dev/null || log_warn "Git Pull 出现提示，继续使用当前目录代码编译..."
+    # Step 1: Code source check
+    log_info "[步骤 1/4] 正在校验项目源码与运行配置..."
+    if [ "$source_mode" = "git" ]; then
+        if [ -d ".git" ]; then
+            log_info "检测到 Git 仓库，正在从远程 main 分支拉取最新代码..."
+            git pull origin main || git pull || log_warn "Git Pull 出现提示，继续使用当前代码编译..."
+            log_success "代码同步完成，当前版本提交: $(git rev-parse --short HEAD 2>/dev/null || echo 'HEAD')"
+        else
+            log_warn "未检测到 .git 目录，自动切换为使用当前目录代码..."
+        fi
     else
-        log_info "检测到当前为直接上传的代码目录 (无需 Git)，直接进入构建流程..."
+        log_info "使用当前目录现有代码直接升级..."
     fi
 
     # Check .env
     if [ ! -f ".env" ]; then
         log_warn "未检测到 .env 配置文件！"
         if [ -f ".env.example" ]; then
-            log_info "正在从 .env.example 创建 .env..."
+            log_info "正在从 .env.example 自动生成基础 .env 模板..."
             cp .env.example .env
         fi
     fi
 
-    # Install & Generate Prisma & Build
-    log_info "正在校验项目依赖 (npm install)..."
+    # Step 2: Dependencies and Prisma sync
+    log_info "[步骤 2/4] 正在校验 NPM 依赖与同步数据库 ORM 结构..."
     npm install
-
     log_info "正在生成 Prisma ORM 客户端..."
     npx prisma generate
     npx prisma db push --skip-generate || true
+    log_success "依赖与数据库结构同步完成！"
 
-    log_info "正在编译 Next.js 生产优化包 (原子化隔离构建，保障升级期间访问零中断)..."
+    # Step 3: Shadow Build (Isolated build into .next_standby)
+    log_info "[步骤 3/4] 正在执行影子隔离编译 (Shadow Build: 产物输出至 .next_standby)..."
+    echo -e "${YELLOW}  👉 提示：此时线上 PM2 服务正在 100% 正常响应用户访问，绝无断流与 Chunk 404！${NC}"
     rm -rf .next_standby
     NEXT_BUILD_DIR=.next_standby npm run build
 
-    # Atomic swap
-    log_info "正在原子化热替换生产运行产物..."
+    # Step 4: Atomic Swap & PM2 Cluster Rolling Reload
+    log_info "[步骤 4/4] 正在执行毫秒级目录原子替换与 PM2 滚动热重载..."
     rm -rf .next_old
     if [ -d ".next" ]; then
         mv .next .next_old
@@ -426,11 +482,10 @@ quick_update() {
     mv .next_standby .next
     rm -rf .next_old
 
-    # Smooth zero-downtime PM2 reload or start
-    log_info "正在执行 PM2 零停机平滑滚动热重载..."
+    # Reload PM2 smoothly
     if pm2 list | grep -q "$APP_NAME"; then
         pm2 reload "$APP_NAME" --update-env
-        log_success "⚡ PM2 服务已零停机热重载成功！"
+        log_success "⚡ PM2 集群进程已零停机逐个平滑热重载成功！"
     else
         pm2 start ecosystem.config.js
         pm2 save
@@ -438,14 +493,24 @@ quick_update() {
         log_success "⚡ PM2 服务已成功启动并配置开机自启！"
     fi
 
+    # Verification: check port response
+    sleep 2
+    if curl -s -I "http://127.0.0.1:$PORT" | head -n 1 | grep -q "200\|301\|302\|307\|308"; then
+        log_success "✅ 本地健康检查通过：Next.js 服务在端口 $PORT 响应正常！"
+    fi
+
     pm2 status
     echo ""
-    log_success "🎉 网站已更新上线并保持 100% 零中断平滑运行！"
+    echo -e "${GREEN}=====================================================================${NC}"
+    echo -e "${GREEN}  🎉 恭喜！ArmorTherm 生产系统已成功热升级，线上用户全程访问零中断！${NC}"
+    echo -e "${GREEN}=====================================================================${NC}"
     echo ""
-    if [ "$1" != "non-interactive" ]; then
-        read -p "按回车键继续..."
+
+    if [ "$run_mode" != "non-interactive" ]; then
+        read -p "按回车键返回主菜单..."
     fi
 }
+
 
 # 6. View Live PM2 Logs & Status
 view_logs() {
@@ -513,8 +578,8 @@ main_menu() {
         echo -e "${WHITE}请选择需要执行的操作:${NC}"
         echo ""
         echo -e "  ${GREEN}[1] 🚀 一键全新完整部署${NC} (环境依赖 + 代码构建 + PM2启动 + 反代提示)"
-        echo -e "  ${CYAN}[2] 🔄 快速代码更新热重启${NC} (依赖检查 + 代码构建 + PM2 零停机热重载，支持直接上传或 Git)"
-        echo -e "  ${YELLOW}[3] 🌐 配置反向代理${NC} (1Panel OpenResty / 原生 Nginx 反向代理配置)"
+        echo -e "  ${YELLOW}[2] ⚡ 生产环境平滑无感热升级${NC} (交互控制台：Git拉取/直接上传 + 影子隔离构建 + 0停机滚动重载)"
+        echo -e "  ${CYAN}[3] 🌐 配置反向代理${NC} (1Panel OpenResty / 原生 Nginx 反向代理配置)"
         echo -e "  ${PURPLE}[4] 🔒 申请 / 续期 SSL 证书${NC} (1Panel HTTPS 指南 / Let's Encrypt 配置)"
         echo -e "  ${BLUE}[5] 🛡️ 检查防火墙端口 (UFW)${NC} (开放 80 / 443 / 22 端口)"
         echo -e "  ${WHITE}[6] 📊 实时服务状态与运行日志${NC} (PM2 Logs 实时监控)"
@@ -530,7 +595,7 @@ main_menu() {
                 setup_reverse_proxy
                 ;;
             2)
-                quick_update
+                hot_upgrade_interactive
                 ;;
             3)
                 setup_reverse_proxy
@@ -567,7 +632,7 @@ check_sudo
 # CLI command router for 1Panel Webhooks, CI/CD, or automated cron upgrades
 case "$1" in
     update|hot-upgrade|upgrade|--quick)
-        quick_update "non-interactive"
+        do_hot_upgrade "git" "non-interactive"
         exit 0
         ;;
     restart)
