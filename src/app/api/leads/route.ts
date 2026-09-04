@@ -1,0 +1,145 @@
+import { NextRequest, NextResponse } from 'next/server';
+import { getAdminSession } from '@/lib/auth';
+import prisma from '@/lib/prisma';
+
+export async function GET(req: NextRequest) {
+  const session = getAdminSession(req);
+  if (!session) {
+    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  }
+
+  const { searchParams } = new URL(req.url);
+  const region = searchParams.get('region') || '';
+  const industry = searchParams.get('industry') || '';
+  const status = searchParams.get('status') || '';
+  const hasEmail = searchParams.get('hasEmail');
+  const q = searchParams.get('q') || '';
+  const page = Math.max(1, parseInt(searchParams.get('page') || '1', 10));
+  const limit = Math.max(1, Math.min(100, parseInt(searchParams.get('limit') || '30', 10)));
+
+  const where: any = {};
+
+  if (region) {
+    where.region = { contains: region, mode: 'insensitive' };
+  }
+  if (industry) {
+    where.industry = { contains: industry, mode: 'insensitive' };
+  }
+  if (status) {
+    where.status = status;
+  }
+  if (hasEmail === 'true') {
+    where.email = { not: null };
+  } else if (hasEmail === 'false') {
+    where.email = null;
+  }
+  if (q) {
+    where.OR = [
+      { companyName: { contains: q, mode: 'insensitive' } },
+      { email: { contains: q, mode: 'insensitive' } },
+      { phone: { contains: q, mode: 'insensitive' } },
+      { website: { contains: q, mode: 'insensitive' } },
+      { address: { contains: q, mode: 'insensitive' } },
+    ];
+  }
+
+  try {
+    const [leads, total, stats] = await Promise.all([
+      prisma.marketingLead.findMany({
+        where,
+        orderBy: { createdAt: 'desc' },
+        skip: (page - 1) * limit,
+        take: limit,
+      }),
+      prisma.marketingLead.count({ where }),
+      prisma.marketingLead.groupBy({
+        by: ['status'],
+        _count: { id: true },
+      }),
+    ]);
+
+    const emailCount = await prisma.marketingLead.count({
+      where: { ...where, email: { not: null } },
+    });
+
+    return NextResponse.json({
+      leads,
+      pagination: {
+        total,
+        page,
+        limit,
+        totalPages: Math.ceil(total / limit),
+      },
+      stats: {
+        totalLeads: total,
+        leadsWithEmail: emailCount,
+        byStatus: stats.reduce((acc: any, curr) => {
+          acc[curr.status] = curr._count.id;
+          return acc;
+        }, {}),
+      },
+    });
+  } catch (error: any) {
+    console.error('[API /leads GET] Error:', error);
+    return NextResponse.json({ error: error.message || 'Failed to fetch leads' }, { status: 500 });
+  }
+}
+
+export async function POST(req: NextRequest) {
+  const session = getAdminSession(req);
+  if (!session) {
+    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  }
+
+  try {
+    const body = await req.json();
+    const { companyName, industry, region, address, phone, website, email, notes } = body;
+
+    if (!companyName) {
+      return NextResponse.json({ error: 'Company name is required' }, { status: 400 });
+    }
+
+    const lead = await prisma.marketingLead.create({
+      data: {
+        companyName,
+        industry,
+        region,
+        address,
+        phone,
+        website,
+        email: email || null,
+        notes,
+        source: 'MANUAL',
+        status: 'PENDING',
+      },
+    });
+
+    return NextResponse.json({ success: true, lead });
+  } catch (error: any) {
+    return NextResponse.json({ error: error.message || 'Failed to create lead' }, { status: 500 });
+  }
+}
+
+export async function DELETE(req: NextRequest) {
+  const session = getAdminSession(req);
+  if (!session) {
+    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  }
+
+  try {
+    const body = await req.json();
+    const { ids } = body;
+
+    if (!Array.isArray(ids) || ids.length === 0) {
+      return NextResponse.json({ error: 'No lead IDs provided for deletion' }, { status: 400 });
+    }
+
+    const res = await prisma.marketingLead.deleteMany({
+      where: { id: { in: ids } },
+    });
+
+    return NextResponse.json({ success: true, count: res.count });
+  } catch (error: any) {
+    return NextResponse.json({ error: error.message || 'Failed to delete leads' }, { status: 500 });
+  }
+}

@@ -1,0 +1,225 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model AdminUser {
+  id           String   @id @default(uuid())
+  username     String   @unique
+  passwordHash String
+  name         String
+  email        String?
+  role         String   @default("ADMIN") // ADMIN, EDITOR
+  isActive     Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+}
+
+model Setting {
+  id          String   @id @default(uuid())
+  key         String   @unique
+  value       String   @db.Text
+  category    String   @default("general") // general, seo, geo, r2, ai, smtp, company, social
+  description String?
+  updatedAt   DateTime @updatedAt
+}
+
+model Category {
+  id              String    @id @default(uuid())
+  name            String
+  slug            String    @unique
+  description     String?   @db.Text
+  parentId        String?
+  parent          Category? @relation("SubCategories", fields: [parentId], references: [id])
+  children        Category[] @relation("SubCategories")
+  image           String?
+  sortOrder       Int       @default(0)
+  metaTitle       String?
+  metaKeywords    String?
+  metaDescription String?   @db.Text
+  isFeatured      Boolean   @default(false)
+  products        Product[]
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+}
+
+model Product {
+  id              String    @id @default(uuid())
+  name            String
+  slug            String    @unique
+  subtitle        String?
+  sku             String?
+  categoryId      String?
+  category        Category? @relation(fields: [categoryId], references: [id])
+  summary         String?   @db.Text
+  description     String    @db.Text
+  features        String?   @db.Text // JSON array of string points
+  specs           String?   @db.Text // JSON object/array for key-value table
+  images          String?   @db.Text // JSON array of image URLs
+  coverImage      String?
+  tags            String?   @db.Text // JSON array of tag strings
+  metaTitle       String?
+  metaKeywords    String?
+  metaDescription String?   @db.Text
+  schemaJson      String?   @db.Text // Custom Schema.org JSON-LD
+  isFeatured      Boolean   @default(false)
+  isPublished     Boolean   @default(true)
+  viewCount       Int       @default(0)
+  inquiryCount    Int       @default(0)
+  downloadUrl     String?   // PDF catalog / datasheet URL
+  inquiries       Inquiry[]
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+}
+
+model ArticleCategory {
+  id              String    @id @default(uuid())
+  name            String
+  slug            String    @unique
+  description     String?   @db.Text
+  sortOrder       Int       @default(0)
+  metaTitle       String?
+  metaKeywords    String?
+  metaDescription String?   @db.Text
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+}
+
+model Article {
+  id              String    @id @default(uuid())
+  title           String
+  slug            String    @unique
+  summary         String?   @db.Text
+  content         String    @db.Text
+  coverImage      String?
+  category        String    @default("Insights") // News, Technical Guide, Case Studies, Industry Insights
+  tags            String?   @db.Text // JSON array
+  author          String    @default("ArmorTherm Editorial Team")
+  isPublished     Boolean   @default(true)
+  isAiGenerated   Boolean   @default(false)
+  aiPromptUsed    String?   @db.Text
+  metaTitle       String?
+  metaKeywords    String?
+  metaDescription String?   @db.Text
+  faqs            String?   @db.Text // JSON array of {question: string, answer: string} for FAQPage schema
+  schemaJson      String?   @db.Text
+  viewCount       Int       @default(0)
+  publishedAt     DateTime  @default(now())
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+}
+
+model Banner {
+  id             String   @id @default(uuid())
+  title          String
+  subtitle       String?
+  link           String?
+  imageUrl       String
+  mobileImageUrl String?
+  buttonText     String?  @default("Explore Solutions")
+  sortOrder      Int      @default(0)
+  isActive       Boolean  @default(true)
+  position       String   @default("home_hero") // home_hero, cta_banner
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+}
+
+model Inquiry {
+  id          String   @id @default(uuid())
+  name        String
+  email       String
+  phone       String?
+  country     String?
+  company     String?
+  message     String   @db.Text
+  productId   String?
+  product     Product? @relation(fields: [productId], references: [id])
+  productName String?
+  ipAddress   String?
+  userAgent   String?
+  status      String   @default("NEW") // NEW, CONTACTED, QUOTED, CLOSED
+  isRead      Boolean  @default(false)
+  notes       String?  @db.Text
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
+
+model Subscriber {
+  id        String   @id @default(uuid())
+  email     String   @unique
+  status    String   @default("ACTIVE") // ACTIVE, UNSUBSCRIBED
+  source    String   @default("website_footer")
+  ipAddress String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model EmailCampaign {
+  id             String    @id @default(uuid())
+  title          String
+  subject        String
+  content        String    @db.Text
+  recipientGroup String    @default("ALL") // ALL, INQUIRY_CLIENTS, SUBSCRIBERS
+  sentCount      Int       @default(0)
+  openCount      Int       @default(0)
+  status         String    @default("DRAFT") // DRAFT, SENDING, SENT, FAILED
+  sentAt         DateTime?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+}
+
+model AiSeoTask {
+  id                String    @id @default(uuid())
+  name              String
+  targetTopic       String
+  keywords          String    @db.Text // Comma-separated or JSON list of target SEO keywords
+  category          String    @default("Technical Guide")
+  targetLanguage    String    @default("English")
+  model             String    @default("gpt-4o")
+  intervalHours     Int       @default(24) // Run every N hours
+  lastRunAt         DateTime?
+  nextRunAt         DateTime?
+  isEnabled         Boolean   @default(true)
+  articlesGenerated Int       @default(0)
+  promptTemplate    String?   @db.Text
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+}
+
+model MediaAsset {
+  id           String   @id @default(uuid())
+  name         String
+  originalName String
+  url          String
+  key          String   @unique
+  mimeType     String
+  size         Int
+  provider     String   @default("R2") // R2, LOCAL
+  createdAt    DateTime @default(now())
+}
+
+model MarketingLead {
+  id            String    @id @default(uuid())
+  companyName   String
+  industry      String?
+  region        String?
+  address       String?
+  phone         String?
+  website       String?
+  email         String?
+  rating        Float?
+  reviewCount   Int?
+  source        String    @default("GOOGLE_PLACES") // GOOGLE_PLACES, OPENSTREETMAP, SEARCH, MANUAL
+  placeId       String?   @unique
+  status        String    @default("PENDING") // PENDING, EMAILED, REPLIED, INVALID
+  lastEmailedAt DateTime?
+  socialLinks   String?   @db.Text
+  notes         String?   @db.Text
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+}
+

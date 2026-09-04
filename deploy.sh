@@ -1,0 +1,592 @@
+#!/usr/bin/env bash
+
+# ==============================================================================
+# ArmorTherm 旗舰外贸独立站 - Ubuntu 生产环境一键部署与智能运维管理脚本
+# 完美适配: 1Panel 面板环境 / 宝塔面板环境 / 纯净 Ubuntu VPS (20.04 / 22.04 / 24.04 LTS)
+# ==============================================================================
+
+set -e
+
+# Color definitions
+RED='\033[0;31m'
+GREEN='\033[0;32m'
+YELLOW='\033[0;33m'
+BLUE='\033[0;34m'
+PURPLE='\033[0;35m'
+CYAN='\033[0;36m'
+WHITE='\033[1;37m'
+NC='\033[0m' # No Color
+
+APP_NAME="armor-therm"
+APP_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+PORT=3000
+
+# Helper logger functions
+log_info() {
+    echo -e "${CYAN}[INFO]${NC} $1"
+}
+
+log_success() {
+    echo -e "${GREEN}[SUCCESS]${NC} $1"
+}
+
+log_warn() {
+    echo -e "${YELLOW}[WARN]${NC} $1"
+}
+
+log_error() {
+    echo -e "${RED}[ERROR]${NC} $1"
+}
+
+# Check if 1Panel is installed
+is_1panel_installed() {
+    if [ -d "/opt/1panel" ] || command -v 1pctl &> /dev/null || (command -v docker &> /dev/null && docker ps -a 2>/dev/null | grep -qi "openresty"); then
+        return 0
+    else
+        return 1
+    fi
+}
+
+# Check root / sudo privilege
+check_sudo() {
+    if [ "$EUID" -ne 0 ]; then
+        log_warn "当前非 root 用户，部分系统级操作可能需要输入 sudo 密码。"
+    fi
+}
+
+# Print Banner
+print_banner() {
+    clear
+    echo -e "${BLUE}"
+    echo "====================================================================="
+    echo -e "  🛡️  ${WHITE}ArmorTherm Global B2B${BLUE} - 生产部署与服务管理控制台"
+    echo -e "  🚀  ${CYAN}Next.js 14 + Prisma + PostgreSQL + PM2 (适配 1Panel/OpenResty)${BLUE}"
+    echo "====================================================================="
+    echo -e "${NC}"
+
+    if is_1panel_installed; then
+        echo -e "${GREEN}  💡 检测到当前服务器已安装 1Panel 面板，已开启 1Panel 兼容免冲突模式！${NC}"
+        echo "====================================================================="
+        echo ""
+    fi
+}
+
+# Wait for Ubuntu background apt / dpkg locks to release
+wait_for_apt_lock() {
+    local max_wait=30
+    local count=0
+    while sudo fuser /var/lib/dpkg/lock >/dev/null 2>&1 || \
+          sudo fuser /var/lib/apt/lists/lock >/dev/null 2>&1 || \
+          sudo fuser /var/lib/dpkg/lock-frontend >/dev/null 2>&1 || \
+          pgrep -x "apt-get" >/dev/null 2>&1 || \
+          pgrep -x "apt" >/dev/null 2>&1 || \
+          pgrep -x "dpkg" >/dev/null 2>&1 || \
+          pgrep -x "unattended-upgr" >/dev/null 2>&1; do
+        if [ $count -eq 0 ]; then
+            log_warn "检测到 Ubuntu 后台有自动更新进程正在运行 (apt/dpkg)，正在安全等待锁释放 (最多30秒)..."
+        fi
+        echo -ne "."
+        sleep 2
+        count=$((count + 2))
+        if [ $count -ge $max_wait ]; then
+            echo ""
+            log_warn "等待已超时，正在安全释放卡住的后台锁..."
+            sudo killall -w -q -s 15 apt-get apt unattended-upgrade-shutdown dpkg 2>/dev/null || true
+            sleep 2
+            sudo rm -f /var/lib/apt/lists/lock /var/lib/dpkg/lock /var/lib/dpkg/lock-frontend /var/cache/apt/archives/lock 2>/dev/null || true
+            sudo dpkg --configure -a 2>/dev/null || true
+            break
+        fi
+    done
+}
+
+# 1. Check & Install System Prerequisites (Node.js 20, PM2, Git)
+install_dependencies() {
+    print_banner
+    log_info "正在检查生产环境运行依赖 (Node.js 20+, PM2, Git)..."
+
+    # Check Git & Curl
+    if ! command -v git &> /dev/null || ! command -v curl &> /dev/null; then
+        log_info "正在安装基础组件 (git, curl)..."
+        wait_for_apt_lock
+        sudo apt-get update -y --allow-unauthenticated 2>/dev/null || true
+        sudo apt-get install -y --allow-unauthenticated curl git 2>/dev/null || sudo apt-get install -y curl git || true
+    fi
+
+    # Install Node.js 20.x LTS if not present or older
+    if ! command -v node &> /dev/null || [[ $(node -v | cut -d'.' -f1 | tr -d 'v') -lt 18 ]]; then
+        log_info "正在配置 Node.js 20.x LTS 官方源并安装..."
+        wait_for_apt_lock
+        curl -fsSL https://deb.nodesource.com/setup_20.x | sudo -E bash - || true
+        wait_for_apt_lock
+        sudo apt-get install -y --allow-unauthenticated nodejs 2>/dev/null || sudo apt-get install -y nodejs || true
+
+        # Fallback if apt fails on some ARM64 mirrors
+        if ! command -v node &> /dev/null; then
+            log_warn "apt 安装 Node.js 受阻，正在尝试官方预编译二进制包安装..."
+            ARCH=$(uname -m)
+            if [ "$ARCH" = "aarch64" ] || [ "$ARCH" = "arm64" ]; then
+                NODE_DIST="node-v20.18.0-linux-arm64"
+            else
+                NODE_DIST="node-v20.18.0-linux-x64"
+            fi
+            curl -fsSL "https://nodejs.org/dist/v20.18.0/${NODE_DIST}.tar.xz" -o /tmp/node.tar.xz
+            sudo tar -xJf /tmp/node.tar.xz -C /usr/local --strip-components=1
+            rm -f /tmp/node.tar.xz
+        fi
+        log_success "Node.js 安装成功: $(node -v) / npm: $(npm -v)"
+    else
+        log_success "Node.js 满足版本要求: $(node -v)"
+    fi
+
+    # Install PM2 globally via npm (No apt needed!)
+    if ! command -v pm2 &> /dev/null; then
+        log_info "正在通过 npm 全局安装 PM2 进程管理器..."
+        sudo npm install -g pm2
+        log_success "PM2 安装成功: $(pm2 -v)"
+    else
+        log_success "PM2 已就绪: $(pm2 -v)"
+    fi
+
+    # Check Nginx installation according to 1Panel
+    if is_1panel_installed; then
+        log_info "服务器已有 1Panel 环境，跳过原生 Nginx 安装以防 80/443 端口冲突。"
+    else
+        # Install standalone Nginx for pure VPS
+        if ! command -v nginx &> /dev/null; then
+            log_info "正在安装 Nginx Web 服务器..."
+            wait_for_apt_lock
+            sudo apt-get install -y --allow-unauthenticated nginx || sudo apt-get install -y nginx || true
+            sudo systemctl enable nginx 2>/dev/null || true
+            sudo systemctl start nginx 2>/dev/null || true
+            log_success "Nginx 安装完成"
+        fi
+    fi
+
+    log_success "核心运行环境已全部就绪！"
+    echo ""
+    read -p "按回车键继续..."
+}
+
+# 2. Configure Nginx / 1Panel Reverse Proxy
+setup_reverse_proxy() {
+    print_banner
+    if is_1panel_installed; then
+        echo -e "${YELLOW}==================== 1Panel 反向代理配置指引 ====================${NC}"
+        echo -e "因为您的服务器由 1Panel 管理 80/443 端口与 OpenResty，请通过以下 2 种方式之一配置反代："
+        echo ""
+        echo -e "${GREEN}【方式 1：1Panel Web 控制台配置（强烈推荐，仅需3步，可视化管理+自动续期HTTPS）】${NC}"
+        echo -e "  1. 登录您的 1Panel 后台 -> 进入左侧【网站】菜单 -> 点击【创建网站】"
+        echo -e "  2. 选择【反向代理】类型："
+        echo -e "     - 主域名：填入您的域名（例如: www.armortherm.com）"
+        echo -e "     - 代理地址：填入 ${WHITE}http://127.0.0.1:3000${NC}"
+        echo -e "  3. 创建后在网站列表中点击【配置】->【HTTPS】标签，一键申请/绑定免费 SSL 证书并开启强制 HTTPS！"
+        echo ""
+        echo -e "${CYAN}【方式 2：尝试由本脚本自动注入 1Panel OpenResty 配置】${NC}"
+        read -p "是否尝试由脚本直接向 1Panel OpenResty 写入反代配置? (y/n): " AUTO_1PANEL
+        if [[ "$AUTO_1PANEL" =~ ^[Yy]$ ]]; then
+            read -p "请输入您的域名 (例如: www.armortherm.com): " D_NAME
+            if [ -z "$D_NAME" ]; then D_NAME="_"; fi
+            
+            OPENRESTY_CONF_DIR=""
+            if [ -d "/opt/1panel/apps/openresty/openresty/conf/conf.d" ]; then
+                OPENRESTY_CONF_DIR="/opt/1panel/apps/openresty/openresty/conf/conf.d"
+            elif [ -d "/opt/1panel/runtime/openresty/conf/conf.d" ]; then
+                OPENRESTY_CONF_DIR="/opt/1panel/runtime/openresty/conf/conf.d"
+            fi
+
+            if [ -n "$OPENRESTY_CONF_DIR" ]; then
+                TARGET_CONF="$OPENRESTY_CONF_DIR/armortherm.conf"
+                log_info "写入配置文件到: $TARGET_CONF"
+                sudo bash -c "cat > $TARGET_CONF" <<EOF
+server {
+    listen 80;
+    listen [::]:80;
+    server_name $D_NAME;
+    client_max_body_size 50M;
+
+    gzip on;
+    gzip_vary on;
+    gzip_proxied any;
+    gzip_comp_level 6;
+    gzip_types text/plain text/css text/xml application/json application/javascript image/svg+xml;
+
+    location / {
+        proxy_pass http://127.0.0.1:3000;
+        proxy_http_version 1.1;
+        proxy_set_header Upgrade \$http_upgrade;
+        proxy_set_header Connection 'upgrade';
+        proxy_set_header Host \$host;
+        proxy_cache_bypass \$http_upgrade;
+        proxy_set_header X-Real-IP \$remote_addr;
+        proxy_set_header X-Forwarded-For \$proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto \$scheme;
+        proxy_connect_timeout 60s;
+        proxy_send_timeout 120s;
+        proxy_read_timeout 120s;
+    }
+}
+EOF
+                # Try reload openresty
+                if command -v 1pctl &> /dev/null; then
+                    1pctl reload || true
+                elif command -v docker &> /dev/null; then
+                    docker exec 1panel-openresty nginx -s reload 2>/dev/null || docker restart 1panel-openresty 2>/dev/null || true
+                fi
+                log_success "1Panel 反代配置已写入并尝试重载！"
+            else
+                log_warn "未自动定位到 1Panel OpenResty conf.d 目录，建议使用【方式 1】在 1Panel 界面点 2 下鼠标完成创建，更加稳定便捷！"
+            fi
+        fi
+    else
+        # Standalone Ubuntu Nginx setup
+        log_info "配置原生 Ubuntu Nginx 生产反向代理..."
+        read -p "请输入您的域名 (例如: www.armortherm.com): " DOMAIN_NAME
+        if [ -z "$DOMAIN_NAME" ]; then DOMAIN_NAME="_"; fi
+
+        NGINX_CONF="/etc/nginx/sites-available/armortherm.conf"
+        sudo bash -c "cat > $NGINX_CONF" <<EOF
+server {
+    listen 80;
+    listen [::]:80;
+    server_name $DOMAIN_NAME;
+    client_max_body_size 50M;
+
+    gzip on;
+    gzip_vary on;
+    gzip_proxied any;
+    gzip_comp_level 6;
+    gzip_types text/plain text/css text/xml application/json application/javascript image/svg+xml;
+
+    location /_next/static/ {
+        alias $APP_DIR/.next/static/;
+        expires 365d;
+        access_log off;
+    }
+
+    location / {
+        proxy_pass http://127.0.0.1:$PORT;
+        proxy_http_version 1.1;
+        proxy_set_header Upgrade \$http_upgrade;
+        proxy_set_header Connection 'upgrade';
+        proxy_set_header Host \$host;
+        proxy_cache_bypass \$http_upgrade;
+        proxy_set_header X-Real-IP \$remote_addr;
+        proxy_set_header X-Forwarded-For \$proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto \$scheme;
+        proxy_connect_timeout 60s;
+        proxy_send_timeout 120s;
+        proxy_read_timeout 120s;
+    }
+}
+EOF
+        sudo ln -sf /etc/nginx/sites-available/armortherm.conf /etc/nginx/sites-enabled/armortherm.conf
+        if [ -f "/etc/nginx/sites-enabled/default" ]; then sudo rm -f /etc/nginx/sites-enabled/default; fi
+        sudo nginx -t && sudo systemctl reload nginx
+        log_success "Nginx 反代配置完成！"
+    fi
+
+    echo ""
+    read -p "按回车键继续..."
+}
+
+# 3. Configure SSL (Standalone or 1Panel Guidance)
+setup_ssl() {
+    print_banner
+    if is_1panel_installed; then
+        echo -e "${YELLOW}==================== 1Panel SSL 证书申请指南 ====================${NC}"
+        echo -e "在 1Panel 环境下，SSL 证书由 1Panel 的 Acme.sh 统一管理，支持自动续期且绝不报错："
+        echo ""
+        echo -e "  1. 打开 1Panel 控制台 -> 左侧【网站】-> 找到刚才创建的反向代理网站"
+        echo -e "  2. 点击右侧【配置】-> 切换到【HTTPS】选项卡"
+        echo -e "  3. 勾选【启用 HTTPS】并选择【申请证书】（可选择 HTTP-01 验证或 DNS-01 验证）"
+        echo -e "  4. 开启【自动续期】和【HTTP 重定向到 HTTPS】并点击保存即可！"
+        echo ""
+    else
+        log_info "Let's Encrypt 免费 HTTPS SSL 证书一键申请..."
+        read -p "请输入主域名 (例如: www.armortherm.com): " PRIMARY_DOMAIN
+        if [ -z "$PRIMARY_DOMAIN" ]; then
+            log_error "域名不能为空！"
+            read -p "按回车返回..."
+            return
+        fi
+
+        read -p "请输入证书通知管理员邮箱: " SSL_EMAIL
+        if [ -z "$SSL_EMAIL" ]; then SSL_EMAIL="admin@$PRIMARY_DOMAIN"; fi
+
+        sudo certbot --nginx -d "$PRIMARY_DOMAIN" --non-interactive --agree-tos -m "$SSL_EMAIL" --redirect
+        log_success "SSL 证书配置成功并已开启自动续期！"
+    fi
+    echo ""
+    read -p "按回车键继续..."
+}
+
+# 4. Build and Start / Restart App with PM2
+build_and_deploy() {
+    print_banner
+    log_info "开始构建与部署 ArmorTherm Next.js 生产服务..."
+    cd "$APP_DIR"
+
+    # Check .env
+    if [ ! -f ".env" ]; then
+        log_warn "未检测到 .env 配置文件！"
+        if [ -f ".env.example" ]; then
+            log_info "正在从 .env.example 创建 .env..."
+            cp .env.example .env
+            log_warn "请确保 .env 中的 DATABASE_URL 与 R2 密钥已正确配置。"
+        fi
+    fi
+
+    # Install NPM Packages
+    log_info "正在安装项目依赖 (npm install)..."
+    npm install
+
+    # Generate Prisma Client & Push DB schema
+    log_info "正在生成 Prisma ORM 客户端并同步数据库 Schema..."
+    npx prisma generate
+    npx prisma db push --skip-generate || true
+
+    # Build Next.js bundle with atomic shadow isolation
+    log_info "正在编译 Next.js 生产优化包 (原子化隔离构建，防止线上 Chunk 缺失)..."
+    rm -rf .next_standby
+    NEXT_BUILD_DIR=.next_standby npm run build
+
+    # Atomic swap
+    log_info "正在原子化替换生产构建目录..."
+    rm -rf .next_old
+    if [ -d ".next" ]; then
+        mv .next .next_old
+    fi
+    mv .next_standby .next
+    rm -rf .next_old
+
+    # Restart via PM2
+    log_info "正在启动/平滑热重载 PM2 进程 (滚动零停机)..."
+    if pm2 list | grep -q "$APP_NAME"; then
+        pm2 reload "$APP_NAME" --update-env
+        log_success "PM2 服务已零中断平滑重载！"
+    else
+        pm2 start ecosystem.config.js
+        pm2 save
+        sudo env PATH=$PATH:/usr/bin pm2 startup systemd -u $USER --hp $HOME 2>/dev/null || true
+        log_success "PM2 服务已启动并设置开机自启！"
+    fi
+
+    pm2 status
+    echo ""
+    log_success "🎉 生产应用已在本地端口 3000 稳定运行！"
+    if is_1panel_installed; then
+        echo -e "${YELLOW}提示：请在 1Panel 中将您的域名反向代理至 http://127.0.0.1:3000 即可对外访问。${NC}"
+    fi
+    echo ""
+    read -p "按回车键继续..."
+}
+
+# 5. Quick Update & Zero-Downtime Reload (Supports Git Pull or Direct File Uploads)
+quick_update() {
+    print_banner
+    log_info "正在执行极速热重载与编译 (支持 Git 拉取 或 1Panel/FTP 直接上传代码)..."
+    cd "$APP_DIR"
+
+    # Only pull if it's a valid git repository
+    if [ -d ".git" ]; then
+        log_info "检测到 Git 仓库，正在拉取最新代码 (Git Pull)..."
+        git pull origin main 2>/dev/null || git pull 2>/dev/null || log_warn "Git Pull 出现提示，继续使用当前目录代码编译..."
+    else
+        log_info "检测到当前为直接上传的代码目录 (无需 Git)，直接进入构建流程..."
+    fi
+
+    # Check .env
+    if [ ! -f ".env" ]; then
+        log_warn "未检测到 .env 配置文件！"
+        if [ -f ".env.example" ]; then
+            log_info "正在从 .env.example 创建 .env..."
+            cp .env.example .env
+        fi
+    fi
+
+    # Install & Generate Prisma & Build
+    log_info "正在校验项目依赖 (npm install)..."
+    npm install
+
+    log_info "正在生成 Prisma ORM 客户端..."
+    npx prisma generate
+    npx prisma db push --skip-generate || true
+
+    log_info "正在编译 Next.js 生产优化包 (原子化隔离构建，保障升级期间访问零中断)..."
+    rm -rf .next_standby
+    NEXT_BUILD_DIR=.next_standby npm run build
+
+    # Atomic swap
+    log_info "正在原子化热替换生产运行产物..."
+    rm -rf .next_old
+    if [ -d ".next" ]; then
+        mv .next .next_old
+    fi
+    mv .next_standby .next
+    rm -rf .next_old
+
+    # Smooth zero-downtime PM2 reload or start
+    log_info "正在执行 PM2 零停机平滑滚动热重载..."
+    if pm2 list | grep -q "$APP_NAME"; then
+        pm2 reload "$APP_NAME" --update-env
+        log_success "⚡ PM2 服务已零停机热重载成功！"
+    else
+        pm2 start ecosystem.config.js
+        pm2 save
+        sudo env PATH=$PATH:/usr/bin pm2 startup systemd -u $USER --hp $HOME 2>/dev/null || true
+        log_success "⚡ PM2 服务已成功启动并配置开机自启！"
+    fi
+
+    pm2 status
+    echo ""
+    log_success "🎉 网站已更新上线并保持 100% 零中断平滑运行！"
+    echo ""
+    if [ "$1" != "non-interactive" ]; then
+        read -p "按回车键继续..."
+    fi
+}
+
+# 6. View Live PM2 Logs & Status
+view_logs() {
+    print_banner
+    echo -e "${YELLOW}正在查看 PM2 实时运行日志 (按 Ctrl+C 退出日志监控并返回菜单)...${NC}"
+    echo ""
+    pm2 logs "$APP_NAME"
+}
+
+# 7. Configure Firewall (UFW)
+setup_firewall() {
+    print_banner
+    log_info "配置安全防火墙规则..."
+    sudo ufw allow 22/tcp comment 'SSH'
+    sudo ufw allow 80/tcp comment 'HTTP'
+    sudo ufw allow 443/tcp comment 'HTTPS'
+    sudo ufw --force enable
+    sudo ufw status verbose
+    log_success "防火墙已就绪，开放端口: 22(SSH), 80(HTTP), 443(HTTPS)"
+    echo ""
+    read -p "按回车键继续..."
+}
+
+# 8. Service Control Menu (Start / Stop / Restart)
+service_control() {
+    print_banner
+    echo "================ PM2 服务生命周期控制 ================"
+    echo " [1] 启动服务 (pm2 start)"
+    echo " [2] 停止服务 (pm2 stop)"
+    echo " [3] 重启服务 (pm2 restart)"
+    echo " [4] 平滑重载 (pm2 reload - 0停机)"
+    echo " [5] 查看状态 (pm2 status)"
+    echo " [0] 返回主菜单"
+    echo "======================================================"
+    read -p "请选择操作 [0-5]: " choice
+    case $choice in
+        1) pm2 start ecosystem.config.js && pm2 save ;;
+        2) pm2 stop "$APP_NAME" ;;
+        3) pm2 restart "$APP_NAME" ;;
+        4) pm2 reload "$APP_NAME" ;;
+        5) pm2 status ;;
+        0) return ;;
+        *) log_warn "无效选项" ;;
+    esac
+    echo ""
+    read -p "按回车键继续..."
+}
+
+# 9. Clean Cache & Build Artifacts
+clean_cache() {
+    print_banner
+    log_info "正在清理 Next.js 临时编译缓存..."
+    cd "$APP_DIR"
+    rm -rf .next/cache
+    rm -rf node_modules/.cache
+    log_success "缓存清理完成！"
+    echo ""
+    read -p "按回车键继续..."
+}
+
+# Main Interactive Menu Loop
+main_menu() {
+    while true; do
+        print_banner
+        echo -e "${WHITE}请选择需要执行的操作:${NC}"
+        echo ""
+        echo -e "  ${GREEN}[1] 🚀 一键全新完整部署${NC} (环境依赖 + 代码构建 + PM2启动 + 反代提示)"
+        echo -e "  ${CYAN}[2] 🔄 快速代码更新热重启${NC} (依赖检查 + 代码构建 + PM2 零停机热重载，支持直接上传或 Git)"
+        echo -e "  ${YELLOW}[3] 🌐 配置反向代理${NC} (1Panel OpenResty / 原生 Nginx 反向代理配置)"
+        echo -e "  ${PURPLE}[4] 🔒 申请 / 续期 SSL 证书${NC} (1Panel HTTPS 指南 / Let's Encrypt 配置)"
+        echo -e "  ${BLUE}[5] 🛡️ 检查防火墙端口 (UFW)${NC} (开放 80 / 443 / 22 端口)"
+        echo -e "  ${WHITE}[6] 📊 实时服务状态与运行日志${NC} (PM2 Logs 实时监控)"
+        echo -e "  ${WHITE}[7] ⚙️ 服务生命周期控制${NC} (启动 / 停止 / 重启 PM2 进程)"
+        echo -e "  ${WHITE}[8] 🧹 清理编译缓存与垃圾文件${NC}"
+        echo -e "  ${RED}[0] 🚪 退出脚本 (Exit)${NC}"
+        echo ""
+        read -p "请输入选项编号 [0-8]: " opt
+        case $opt in
+            1)
+                install_dependencies
+                build_and_deploy
+                setup_reverse_proxy
+                ;;
+            2)
+                quick_update
+                ;;
+            3)
+                setup_reverse_proxy
+                ;;
+            4)
+                setup_ssl
+                ;;
+            5)
+                setup_firewall
+                ;;
+            6)
+                view_logs
+                ;;
+            7)
+                service_control
+                ;;
+            8)
+                clean_cache
+                ;;
+            0)
+                echo -e "\n${GREEN}感谢使用 ArmorTherm 部署运维管理工具，祝业务蒸蒸日上！${NC}\n"
+                exit 0
+                ;;
+            *)
+                log_warn "输入有误，请重新选择！"
+                sleep 1
+                ;;
+        esac
+    done
+}
+
+check_sudo
+
+# CLI command router for 1Panel Webhooks, CI/CD, or automated cron upgrades
+case "$1" in
+    update|hot-upgrade|upgrade|--quick)
+        quick_update "non-interactive"
+        exit 0
+        ;;
+    restart)
+        pm2 restart "$APP_NAME"
+        exit 0
+        ;;
+    reload)
+        pm2 reload "$APP_NAME"
+        exit 0
+        ;;
+    status)
+        pm2 status
+        exit 0
+        ;;
+    logs)
+        pm2 logs "$APP_NAME"
+        exit 0
+        ;;
+    *)
+        main_menu
+        ;;
+esac
