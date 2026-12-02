@@ -116,28 +116,28 @@ export default function AdminMediaPage() {
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-extrabold text-white tracking-tight">
-            Cloudflare R2 Object Storage Media Center (R2 媒体资源库)
+          <h1 className="font-display text-2xl font-bold text-ink tracking-tight">
+            Cloudflare R2 媒体资源库
           </h1>
-          <p className="text-xs text-slate-400 mt-0.5">
-            Manage high-resolution product photos, technical diagrams, and PDF datasheets stored on Cloudflare R2 with global CDN delivery.
+          <p className="text-xs text-graphite mt-1">
+            集中管理产品高清实拍、工厂产线图片、检测认证扫描件与 PDF 规格书，全球 CDN 加速分发。
           </p>
         </div>
 
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-2.5">
           <button
             onClick={fetchMedia}
             disabled={loading}
-            className="p-2.5 rounded-xl bg-slate-900 border border-slate-800 text-slate-300 hover:text-white hover:border-slate-700 transition"
-            title="Refresh list"
+            className="p-2.5 rounded bg-surface border border-rule text-graphite hover:text-ink hover:border-ink transition"
+            title="刷新列表"
           >
             <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
           </button>
 
           {/* Upload Button */}
-          <label className="px-5 py-2.5 bg-gradient-to-r from-brand-accent to-orange-600 hover:from-orange-500 hover:to-orange-700 text-white text-xs font-bold rounded-xl shadow-lg shadow-orange-500/25 transition cursor-pointer inline-flex items-center gap-2 glow-accent">
+          <label className="px-4 py-2.5 bg-terracotta hover:bg-terracotta-hover text-white text-xs font-semibold rounded transition cursor-pointer inline-flex items-center gap-2">
             <Upload className="w-4 h-4" />
-            <span>{uploading ? 'Uploading to R2...' : 'Upload File to R2 (上传新文件)'}</span>
+            <span>{uploading ? '正在上传至 R2...' : '上传新文件至 R2'}</span>
             <input
               type="file"
               onChange={handleFileUpload}
@@ -149,19 +149,19 @@ export default function AdminMediaPage() {
       </div>
 
       {/* Media Grid */}
-      <div className="glass-panel p-6 rounded-2xl border border-slate-800 space-y-6">
+      <div className="glass-panel p-6 space-y-6">
         {loading ? (
-          <div className="py-16 text-center text-xs text-slate-500 flex flex-col items-center gap-2">
-            <div className="w-6 h-6 border-2 border-brand-teal border-t-transparent rounded-full animate-spin" />
-            <span>Loading media assets from Cloudflare R2...</span>
+          <div className="py-16 text-center text-xs text-graphite flex flex-col items-center gap-2">
+            <div className="w-6 h-6 border-2 border-terracotta border-t-transparent rounded-full animate-spin" />
+            <span>正在从 Cloudflare R2 加载媒体资产...</span>
           </div>
         ) : mediaList.length === 0 ? (
           <div className="py-16 text-center space-y-3">
-            <div className="w-12 h-12 rounded-full bg-slate-900 flex items-center justify-center mx-auto text-slate-600">
+            <div className="w-12 h-12 rounded bg-stonebg border border-rule flex items-center justify-center mx-auto text-graphite">
               <HardDrive className="w-6 h-6" />
             </div>
-            <p className="text-sm font-semibold text-slate-400">No media assets in storage yet.</p>
-            <p className="text-xs text-slate-500">Upload your product images or PDF datasheets above.</p>
+            <p className="text-sm font-semibold text-ink">媒体库暂无文件</p>
+            <p className="text-xs text-graphite">点击右上角上传您的产品图片、工厂实拍或 PDF 规格书。</p>
           </div>
         ) : (
           <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-4">

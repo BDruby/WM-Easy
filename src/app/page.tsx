@@ -1,52 +1,46 @@
 import React from 'react';
 import Link from 'next/link';
-import Image from 'next/image';
-import prisma, { withDbRetry } from '@/lib/prisma';
+import { withDbRetry } from '@/lib/prisma';
 import { getAllSettings } from '@/lib/settings';
+import { generateFaqSchema } from '@/lib/geo-schema';
 import {
-  Flame,
-  ShieldCheck,
-  Zap,
   Building2,
   Wind,
   Volume2,
-  Send,
+  Flame,
   ArrowRight,
+  ArrowUpRight,
   CheckCircle2,
-  Award,
-  Layers,
+  ShieldCheck,
   FileText,
-  ChevronRight,
-  Factory
+  Factory,
+  FlaskConical,
+  Ship,
+  Package,
+  Calendar,
 } from 'lucide-react';
-import QuickInquirySection from '@/components/QuickInquirySection';
-import EnergyCalculator from '@/components/EnergyCalculator';
-import LazyImage from '@/components/ui/LazyImage';
 import HeroCarousel from '@/components/home/HeroCarousel';
+import SolutionFinder from '@/components/home/SolutionFinder';
+import EngineeringFaq from '@/components/home/EngineeringFaq';
+import { HOMEPAGE_ENGINEERING_FAQS } from '@/lib/homepage-faqs';
+import EnergyCalculator from '@/components/EnergyCalculator';
+import QuickInquirySection from '@/components/QuickInquirySection';
+import LazyImage from '@/components/ui/LazyImage';
 
-export const revalidate = 60; // ISR 60s
-
-interface PageProps {
-  searchParams: { lang?: string };
-}
+export const revalidate = 60;
 
 export default async function HomePage() {
-  const [settings, banners, featuredProducts, categories, latestArticles] = await Promise.all([
+  const [settings, banners, featuredProducts, latestArticles] = await Promise.all([
     getAllSettings(),
-    withDbRetry((db) => db.banner.findMany({ where: { isActive: true }, orderBy: { sortOrder: 'asc' } })).catch(() => []),
+    withDbRetry((db) =>
+      db.banner.findMany({ where: { isActive: true }, orderBy: { sortOrder: 'asc' } })
+    ).catch(() => []),
     withDbRetry((db) =>
       db.product.findMany({
         where: { isPublished: true, isFeatured: true },
         include: { category: true },
         take: 6,
         orderBy: { createdAt: 'desc' },
-      })
-    ).catch(() => []),
-    withDbRetry((db) =>
-      db.category.findMany({
-        where: { isFeatured: true },
-        orderBy: { sortOrder: 'asc' },
-        take: 4,
       })
     ).catch(() => []),
     withDbRetry((db) =>
@@ -58,97 +52,346 @@ export default async function HomePage() {
     ).catch(() => []),
   ]);
 
+  const faqSchema = generateFaqSchema(HOMEPAGE_ENGINEERING_FAQS);
+
+  const certifications = [
+    { code: 'ISO 9001:2015', desc: 'Quality Management' },
+    { code: 'CE MARK', desc: 'EU Conformity' },
+    { code: 'EN 13501-1 A1', desc: 'Non-Combustible' },
+    { code: 'BS 476 CLASS 0', desc: 'Surface Flame Spread' },
+    { code: 'ASTM C518', desc: 'Thermal Conductivity' },
+    { code: 'UL 94 V-0', desc: 'Self-Extinguishing' },
+    { code: 'SGS / INTERTEK', desc: 'Pre-Shipment Ready' },
+  ];
+
+  const comparisonMatrix = [
+    {
+      name: 'High-Density Glass Wool',
+      forms: 'Boards · Blankets · Pipe Shells',
+      lambda: '0.032 – 0.038 W/m·K',
+      temp: '-40°C to +450°C',
+      fire: 'EN 13501-1 Euroclass A1',
+      secondary: 'NRC 0.85 – 0.95 Acoustic',
+      href: '/categories/glass-wool-insulation',
+    },
+    {
+      name: 'Closed-Cell Rubber Foam',
+      forms: 'Sheets · Rolls · Pre-Slit Tubes',
+      lambda: '0.034 W/m·K @ 0°C',
+      temp: '-50°C to +110°C',
+      fire: 'BS 476 Class 0 / UL94 V-0',
+      secondary: 'µ ≥ 10,000 Vapor Barrier',
+      href: '/categories/rubber-foam-insulation',
+    },
+    {
+      name: 'Acoustic Soundproofing Panels',
+      forms: 'Fabric-Wrapped Wall & Ceiling',
+      lambda: '0.035 W/m·K',
+      temp: 'Interior Architectural',
+      fire: 'ASTM E84 Class A',
+      secondary: 'NRC 0.90 – 1.00 Absorption',
+      href: '/categories/acoustic-soundproofing-panels',
+    },
+    {
+      name: 'Removable Valve Jackets',
+      forms: '3D CAD Custom Valve & Flange',
+      lambda: '0.038 W/m·K',
+      temp: 'Up to +1000°C',
+      fire: 'A1 Non-Combustible Core',
+      secondary: 'Reusable · 90% Heat Cut',
+      href: '/categories/removable-insulation-jackets',
+    },
+  ];
+
   const applications = [
     {
+      num: '01',
       icon: Building2,
-      title: 'Building Interior & Exterior Walls',
-      titleZh: '建筑内外墙与幕墙保温防火',
-      desc: 'High-density glass wool boards & blankets for cavity walls, drywall partitions, curtain walls, and steel roofs. Euroclass A1 non-combustible thermal barrier.',
-      link: '/categories/glass-wool-insulation',
-      color: 'text-amber-400',
-      badge: 'Class A1 Fireproof',
+      title: 'Building Envelope & Curtain Walls',
+      tag: 'EN 13501-1 CLASS A1',
+      desc: 'High-density centrifugal glass wool boards and foil-laminated blankets for commercial cavity walls, steel-structure roofs, and drywall partitions.',
+      href: '/categories/glass-wool-insulation',
     },
     {
+      num: '02',
       icon: Wind,
-      title: 'HVAC Air Conditioning Ducts & Pipes',
-      titleZh: '空调管道绝热与防结露系统',
-      desc: 'Closed-cell elastomeric rubber foam sheets, pre-slit pipe tubes & aluminum foil wraps. µ ≥ 10,000 vapor resistance preventing condensation.',
-      link: '/categories/rubber-foam-insulation',
-      color: 'text-cyan-400',
-      badge: 'Class 0 Flame Retardant',
+      title: 'HVAC Ducts & Chilled-Water Piping',
+      tag: 'BS 476 CLASS 0 · µ ≥ 10,000',
+      desc: 'Closed-cell elastomeric rubber foam sheets, pre-slit pipe tubes, and aluminum-foil facings delivering zero-condensation HVAC efficiency.',
+      href: '/categories/rubber-foam-insulation',
     },
     {
+      num: '03',
       icon: Volume2,
-      title: 'Acoustic Soundproofing Panels',
-      titleZh: '声学吸音板与空间降噪系统',
-      desc: 'High-NRC (0.90 - 1.00) fabric-wrapped glass wool wall & ceiling absorber panels for cinemas, recording studios, auditoriums, and machine rooms.',
-      link: '/categories/acoustic-soundproofing-panels',
-      color: 'text-purple-400',
-      badge: 'NRC ≥ 0.95 Acoustic',
+      title: 'Architectural Acoustic Soundproofing',
+      tag: 'NRC 0.90 – 1.00',
+      desc: 'High-absorption fabric-wrapped glass wool wall and ceiling acoustic panels engineered for recording studios, auditoriums, cinemas, and offices.',
+      href: '/categories/acoustic-soundproofing-panels',
     },
     {
+      num: '04',
       icon: Flame,
-      title: 'Removable Valve Jackets & Accessories',
-      titleZh: '工业阀门可拆卸保温套与辅材',
-      desc: 'Custom 3D CAD tailored removable insulation blankets for steam valves, flanges, pumps, and high-temp silicone/PTFE fiberglass fabrics.',
-      link: '/categories/removable-insulation-jackets',
-      color: 'text-brand-accent',
-      badge: 'Up to 1000°C',
+      title: 'Removable Valve Jackets & High-Temp Fabrics',
+      tag: 'UP TO +1000°C',
+      desc: '3D-tailored removable thermal blankets for industrial steam valves, flanges, heat exchangers, and silicone/PTFE high-temperature fiberglass textiles.',
+      href: '/categories/removable-insulation-jackets',
+    },
+  ];
+
+  const qcSteps = [
+    {
+      step: '01',
+      icon: Package,
+      title: 'Spec Review & 3-Day Free Sample',
+      desc: 'Confirm density, thickness, facing foil, and ASTM/EN standards. Physical sample box dispatched via DHL/FedEx in 3–5 days.',
+    },
+    {
+      step: '02',
+      icon: Factory,
+      title: 'Automated Line & Batch Lab Test',
+      desc: 'Continuous spinning and extrusion with in-house thermal conductivity (λ), density recovery, and combustion test report per batch.',
+    },
+    {
+      step: '03',
+      icon: FlaskConical,
+      title: 'Live Video QC & SGS Inspection',
+      desc: 'WhatsApp/Zoom real-time factory inspection before packing. Full access granted to SGS, Intertek, or Bureau Veritas surveyors.',
+    },
+    {
+      step: '04',
+      icon: Ship,
+      title: 'Vacuum-Compressed 40HQ Export',
+      desc: 'High-compression vacuum roll packing cuts sea freight volume up to 50%, backed by full export documentation & port tracking.',
+    },
+  ];
+
+  const projectCases = [
+    {
+      region: 'SINGAPORE · DATA CENTER',
+      title: 'Chilled-Water HVAC Condensation Control Retrofit',
+      challenge: 'Tropical 85%+ relative humidity causing jacket sweating across 14 km of chilled piping.',
+      product: '25mm Closed-Cell Elastomeric Rubber Foam',
+      productHref: '/categories/rubber-foam-insulation',
+      outcome: 'Zero condensation · µ ≥ 10,000 verified',
+    },
+    {
+      region: 'GERMANY · COMMERCIAL ENVELOPE',
+      title: 'Non-Combustible Curtain Wall Thermal & Acoustic Barrier',
+      challenge: 'Strict EU Euroclass A1 fire compliance paired with facade noise attenuation in urban district.',
+      product: 'High-Density Foil-Faced Glass Wool Board',
+      productHref: '/categories/glass-wool-insulation',
+      outcome: 'Class A1 certified · λ 0.033 W/m·K',
+    },
+    {
+      region: 'UAE · INDUSTRIAL STEAM PLANT',
+      title: 'Removable Thermal Jackets for High-Pressure Steam Manifolds',
+      challenge: '42 uninsulated DN150 valves radiating excessive heat into mechanical maintenance bays.',
+      product: '3D-Tailored Removable Valve Insulation Jackets',
+      productHref: '/categories/removable-insulation-jackets',
+      outcome: '90% heat loss cut · 3.1-month ROI',
+    },
+  ];
+
+  const ungatedResources = [
+    {
+      code: 'TDS · 2026',
+      title: 'Full Material Specifications & Comparison Matrix',
+      desc: 'Glass wool, rubber foam, acoustic & jacket physical tables',
+      href: '/products',
+    },
+    {
+      code: 'CERT · LAB',
+      title: 'ISO 9001, EN 13501-1 & ASTM C518 Compliance',
+      desc: 'Factory quality management & laboratory testing scope',
+      href: '/about',
+    },
+    {
+      code: 'EXPORT · 40HQ',
+      title: 'Vacuum-Compressed Container Loading Guide',
+      desc: 'Roll compression ratios & ocean freight optimization',
+      href: '/#rfq-desk',
+    },
+    {
+      code: 'TOOL · ROI',
+      title: 'ASTM C1129 Heat-Loss & CO₂ Calculator',
+      desc: 'Interactive industrial valve energy payback estimator',
+      href: '/#roi-calculator',
     },
   ];
 
   return (
-    <div className="space-y-20 pb-20">
-      {/* 1. Hero Carousel Section (Auto-playing Multi-Banner + 3D Matrix) */}
-      <HeroCarousel banners={banners} />
+    <div className="pb-24 space-y-20">
+      {/* FAQPage JSON-LD Schema for Google Rich Snippets & AI GEO */}
+      {faqSchema && (
+        <script
+          type="application/ld+json"
+          dangerouslySetInnerHTML={{ __html: JSON.stringify(faqSchema) }}
+        />
+      )}
 
-      {/* 2. Core Application Scenarios Grid */}
-      <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div className="text-center max-w-3xl mx-auto mb-12 space-y-3">
-          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-brand-500/10 text-brand-teal text-xs font-semibold">
-            <Layers className="w-3.5 h-3.5 text-brand-accent" />
-            Engineering Applications & Use Cases
+      {/* 1. Asymmetric Authority Hero + 4-Col Dark Factory Proof Strip */}
+      <div>
+        <HeroCarousel banners={banners} />
+        {/* 2. Anchored 3-Axis Parametric Solution Finder */}
+        <SolutionFinder />
+      </div>
+
+      {/* 3. Clickable Global Certification & Compliance Wall */}
+      <section className="max-w-[1360px] mx-auto px-4 sm:px-6 lg:px-8">
+        <div className="bg-surface border border-rule rounded overflow-hidden">
+          <div className="px-5 py-3 bg-wash border-b border-rule flex flex-wrap items-center justify-between gap-2">
+            <span className="font-mono text-[11px] uppercase tracking-wider font-semibold text-ink flex items-center gap-2">
+              <ShieldCheck className="w-3.5 h-3.5 text-terracotta" />
+              Verified Global Compliance & Testing Standards
+            </span>
+            <Link
+              href="/about"
+              className="font-mono text-[11px] text-terracotta hover:underline inline-flex items-center gap-1"
+            >
+              <span>Inspect Factory Lab & Certificates</span>
+              <ArrowUpRight className="w-3 h-3" />
+            </Link>
           </div>
-          <h2 className="text-3xl sm:text-4xl font-extrabold text-white tracking-tight">
-            Target Industry & Engineering Solutions
-          </h2>
-          <p className="text-slate-400 text-sm">
-            Specialized insulation and soundproofing materials optimized for commercial architecture, HVAC air conditioning, recording studios, and industrial infrastructure.
+          <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 divide-x divide-y lg:divide-y-0 divide-rule">
+            {certifications.map((cert) => (
+              <Link
+                key={cert.code}
+                href="/about"
+                className="p-4 hover:bg-stonebg transition text-center flex flex-col items-center justify-center group"
+              >
+                <span className="font-mono text-xs font-bold text-ink group-hover:text-terracotta transition">
+                  {cert.code}
+                </span>
+                <span className="text-[11px] text-graphite mt-1">{cert.desc}</span>
+              </Link>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      {/* 4. HTML Parametric Material Performance & Compliance Matrix (SEO / GEO Powerhouse) */}
+      <section id="spec-matrix" className="max-w-[1360px] mx-auto px-4 sm:px-6 lg:px-8 space-y-6">
+        <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
+          <div className="space-y-1.5">
+            <div className="font-mono text-[11px] uppercase tracking-widest text-terracotta font-semibold">
+              Parametric Specification Comparison
+            </div>
+            <h2 className="font-display text-3xl sm:text-4xl font-bold text-ink tracking-tight">
+              Compare Insulation Systems by Standard & Performance
+            </h2>
+          </div>
+          <p className="text-sm text-graphite max-w-md">
+            Direct side-by-side physical properties indexed in HTML for rapid engineering review—no registration required.
           </p>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
+        <div className="bg-surface border border-rule rounded overflow-hidden">
+          <div className="overflow-x-auto">
+            <table className="w-full text-left border-collapse min-w-[780px]">
+              <thead>
+                <tr className="bg-wash border-b border-rule font-mono text-[11px] uppercase tracking-wider text-graphite">
+                  <th className="py-3.5 px-5 font-semibold">Material System</th>
+                  <th className="py-3.5 px-4 font-semibold">Thermal Conductivity (λ)</th>
+                  <th className="py-3.5 px-4 font-semibold">Service Temp Range</th>
+                  <th className="py-3.5 px-4 font-semibold">Fire Standard</th>
+                  <th className="py-3.5 px-4 font-semibold">Vapor / Acoustic</th>
+                  <th className="py-3.5 px-5 font-semibold text-right">Datasheet</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-rule text-sm">
+                {comparisonMatrix.map((row) => (
+                  <tr key={row.name} className="hover:bg-stonebg/70 transition">
+                    <td className="py-4 px-5">
+                      <Link
+                        href={row.href}
+                        className="font-display font-bold text-ink hover:text-terracotta transition block"
+                      >
+                        {row.name}
+                      </Link>
+                      <span className="text-xs text-graphite">{row.forms}</span>
+                    </td>
+                    <td className="py-4 px-4 font-mono text-xs font-semibold text-ink tabular-nums">
+                      {row.lambda}
+                    </td>
+                    <td className="py-4 px-4 font-mono text-xs text-ink tabular-nums">
+                      {row.temp}
+                    </td>
+                    <td className="py-4 px-4">
+                      <span className="inline-block font-mono text-[11px] font-semibold px-2 py-0.5 rounded bg-terracotta-wash text-terracotta border border-terracotta-border">
+                        {row.fire}
+                      </span>
+                    </td>
+                    <td className="py-4 px-4 font-mono text-xs text-graphite">{row.secondary}</td>
+                    <td className="py-4 px-5 text-right">
+                      <Link
+                        href={row.href}
+                        className="inline-flex items-center gap-1 font-mono text-xs font-semibold text-ink hover:text-terracotta border border-rule hover:border-terracotta bg-surface px-3 py-1.5 rounded transition"
+                      >
+                        <FileText className="w-3.5 h-3.5 text-terracotta" />
+                        <span>View Specs</span>
+                      </Link>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      {/* 5. Engineering Applications 2x2 Architectural Bordered Matrix */}
+      <section className="max-w-[1360px] mx-auto px-4 sm:px-6 lg:px-8 space-y-8">
+        <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
+          <div className="space-y-1.5">
+            <div className="font-mono text-[11px] uppercase tracking-widest text-terracotta font-semibold">
+              Application Ecosystems
+            </div>
+            <h2 className="font-display text-3xl sm:text-4xl font-bold text-ink tracking-tight">
+              Four Core Thermal & Acoustic Domains
+            </h2>
+          </div>
+          <Link
+            href="/products"
+            className="inline-flex items-center gap-1.5 text-sm font-semibold text-ink hover:text-terracotta transition"
+          >
+            <span>View All Material Categories</span>
+            <ArrowRight className="w-4 h-4" />
+          </Link>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-2 border border-rule rounded overflow-hidden bg-rule gap-px">
           {applications.map((app) => {
             const Icon = app.icon;
             return (
               <Link
                 key={app.title}
-                href={app.link}
-                className="glass-panel p-6 rounded-2xl border border-slate-800 hover:border-brand-accent/60 transition duration-300 flex flex-col justify-between group"
+                href={app.href}
+                className="bg-surface hover:bg-stonebg/60 p-7 sm:p-8 flex flex-col justify-between gap-6 transition group"
               >
                 <div className="space-y-4">
-                  <div className="flex items-center justify-between">
-                    <div className={`p-3 rounded-xl bg-slate-900/80 ${app.color} group-hover:scale-110 transition duration-300`}>
-                      <Icon className="w-6 h-6" />
+                  <div className="flex items-center justify-between gap-3">
+                    <div className="flex items-center gap-3">
+                      <span className="font-mono text-xs font-bold text-graphite">{app.num}</span>
+                      <div className="p-2 bg-stonebg border border-rule rounded text-ink group-hover:border-terracotta group-hover:text-terracotta transition">
+                        <Icon className="w-5 h-5" />
+                      </div>
                     </div>
-                    <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-800 text-slate-300 border border-slate-700">
-                      {app.badge}
+                    <span className="font-mono text-[10px] font-semibold uppercase tracking-wider px-2.5 py-1 rounded bg-wash text-ink border border-rule">
+                      {app.tag}
                     </span>
                   </div>
+
                   <div>
-                    <h3 className="text-base font-bold text-white group-hover:text-brand-accent transition">
+                    <h3 className="font-display text-xl font-bold text-ink group-hover:text-terracotta transition">
                       {app.title}
                     </h3>
-                    <div className="text-xs text-brand-teal/80 font-medium mt-0.5">{app.titleZh}</div>
-                    <p className="text-xs text-slate-400 mt-2.5 leading-relaxed">
-                      {app.desc}
-                    </p>
+                    <p className="text-sm text-graphite mt-2 leading-relaxed">{app.desc}</p>
                   </div>
                 </div>
 
-                <div className="pt-4 mt-4 border-t border-slate-800/80 flex items-center justify-between text-xs font-bold text-brand-teal group-hover:text-brand-accent transition">
-                  <span>Explore Solutions</span>
-                  <ChevronRight className="w-4 h-4 transform group-hover:translate-x-1 transition" />
+                <div className="pt-4 border-t border-rule flex items-center justify-between text-xs font-mono uppercase tracking-wider font-semibold text-ink group-hover:text-terracotta transition">
+                  <span>Explore Engineered Products</span>
+                  <ArrowRight className="w-4 h-4 transform group-hover:translate-x-1 transition-transform" />
                 </div>
               </Link>
             );
@@ -156,84 +399,101 @@ export default async function HomePage() {
         </div>
       </section>
 
-      {/* 3. Featured Products Matrix */}
-      <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div className="flex flex-col md:flex-row md:items-end justify-between mb-10 gap-4">
-          <div>
-            <div className="text-brand-accent text-xs font-bold uppercase tracking-wider mb-2">
-              Factory Direct Catalog
+      {/* 6. Featured Industrial Product Specifications Catalog (Live Prisma Data) */}
+      <section className="max-w-[1360px] mx-auto px-4 sm:px-6 lg:px-8 space-y-8">
+        <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
+          <div className="space-y-1.5">
+            <div className="font-mono text-[11px] uppercase tracking-widest text-terracotta font-semibold">
+              Factory-Direct Catalog
             </div>
-            <h2 className="text-3xl font-bold text-white tracking-tight">
-              Featured Glass Wool & Rubber Foam Products
+            <h2 className="font-display text-3xl sm:text-4xl font-bold text-ink tracking-tight">
+              Featured Insulation Products & Specifications
             </h2>
           </div>
           <Link
             href="/products"
-            className="inline-flex items-center text-sm font-semibold text-brand-teal hover:text-brand-accent transition"
+            className="inline-flex items-center gap-1.5 text-sm font-semibold text-terracotta hover:text-terracotta-hover transition"
           >
-            <span>View Full Product Catalog & Specs</span>
-            <ArrowRight className="w-4 h-4 ml-1" />
+            <span>Browse Full Product Directory</span>
+            <ArrowRight className="w-4 h-4" />
           </Link>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
           {featuredProducts.map((product) => {
-            const features = product.features ? JSON.parse(product.features) : [];
+            let features: string[] = [];
+            try {
+              features = product.features ? JSON.parse(product.features) : [];
+            } catch {
+              features = [];
+            }
+
             return (
               <div
                 key={product.id}
-                className="glass-panel rounded-2xl overflow-hidden border border-slate-700/60 hover:border-brand-accent/60 transition duration-300 flex flex-col justify-between group"
+                className="bg-surface border border-rule hover:border-ink/40 rounded overflow-hidden flex flex-col justify-between transition group"
               >
-                <div className="relative aspect-square w-full overflow-hidden bg-slate-950 flex items-center justify-center">
-                  <LazyImage
-                    src={product.coverImage || '/images/products/glass-wool-blanket.svg'}
-                    alt={product.name}
-                    fill
-                    sizes="(max-width: 768px) 100vw, (max-width: 1200px) 50vw, 33vw"
-                    className="object-contain p-2 group-hover:scale-105 transition duration-500"
-                  />
-                  <div className="absolute top-3 left-3 bg-[#0b132b]/85 backdrop-blur-md px-2.5 py-1 rounded-md text-[11px] font-semibold text-brand-teal border border-slate-700">
-                    {product.category?.name || 'Insulation'}
-                  </div>
-                </div>
+                <div>
+                  {/* Clean Bright Studio Image Frame (Zero Overlapping Text) */}
+                  <Link
+                    href={`/products/${product.slug}`}
+                    className="relative aspect-[4/3] w-full bg-stonebg border-b border-rule flex items-center justify-center overflow-hidden block"
+                  >
+                    <LazyImage
+                      src={product.coverImage || '/images/products/glass-wool-blanket.svg'}
+                      alt={product.name}
+                      fill
+                      sizes="(max-width: 768px) 100vw, (max-width: 1200px) 50vw, 33vw"
+                      className="object-contain p-4 group-hover:scale-[1.03] transition-transform duration-300"
+                    />
+                  </Link>
 
-                <div className="p-6 space-y-4 flex-1 flex flex-col justify-between">
-                  <div className="space-y-2">
-                    <Link href={`/products/${product.slug}`}>
-                      <h3 className="text-base font-bold text-white group-hover:text-brand-accent transition line-clamp-2">
+                  <div className="p-6 space-y-3">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-mono text-[10px] uppercase tracking-wider font-semibold text-terracotta bg-terracotta-wash px-2 py-0.5 rounded border border-terracotta-border">
+                        {product.category?.name || 'Insulation System'}
+                      </span>
+                      {product.sku && (
+                        <span className="font-mono text-[10px] text-graphite">{product.sku}</span>
+                      )}
+                    </div>
+
+                    <Link href={`/products/${product.slug}`} className="block">
+                      <h3 className="font-display text-lg font-bold text-ink group-hover:text-terracotta transition line-clamp-2 leading-snug">
                         {product.name}
                       </h3>
                     </Link>
-                    <p className="text-xs text-slate-400 line-clamp-2 leading-relaxed">
+
+                    <p className="text-xs text-graphite line-clamp-2 leading-relaxed">
                       {product.summary}
                     </p>
 
                     {features.length > 0 && (
-                      <ul className="space-y-1.5 pt-2">
-                        {features.slice(0, 3).map((feat: string, i: number) => (
-                          <li key={i} className="text-xs text-slate-300 flex items-start gap-2">
-                            <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400 flex-shrink-0 mt-0.5" />
+                      <ul className="space-y-1.5 pt-2 border-t border-rule/80">
+                        {features.slice(0, 3).map((feat, idx) => (
+                          <li key={idx} className="text-xs text-ink flex items-start gap-2">
+                            <CheckCircle2 className="w-3.5 h-3.5 text-terracotta flex-shrink-0 mt-0.5" />
                             <span className="line-clamp-1">{feat}</span>
                           </li>
                         ))}
                       </ul>
                     )}
                   </div>
+                </div>
 
-                  <div className="pt-4 border-t border-slate-800 flex items-center justify-between gap-3">
-                    <Link
-                      href={`/products/${product.slug}`}
-                      className="flex-1 text-center py-2.5 px-3 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-slate-200 transition"
-                    >
-                      View Specs
-                    </Link>
-                    <Link
-                      href={`/products/${product.slug}?rfq=1`}
-                      className="flex-1 text-center py-2.5 px-3 rounded-xl bg-gradient-to-r from-brand-accent to-orange-600 hover:from-orange-500 hover:to-orange-700 text-xs font-semibold text-white transition shadow-md shadow-orange-500/20 glow-accent"
-                    >
-                      Quick RFQ
-                    </Link>
-                  </div>
+                <div className="px-6 py-4 bg-stonebg/50 border-t border-rule grid grid-cols-2 gap-2.5">
+                  <Link
+                    href={`/products/${product.slug}`}
+                    className="text-center py-2 px-3 rounded bg-surface border border-rule hover:border-ink text-xs font-semibold text-ink transition"
+                  >
+                    Technical Specs
+                  </Link>
+                  <Link
+                    href={`/products/${product.slug}?rfq=1`}
+                    className="text-center py-2 px-3 rounded bg-terracotta hover:bg-terracotta-hover text-xs font-semibold text-white transition"
+                  >
+                    Quick RFQ
+                  </Link>
                 </div>
               </div>
             );
@@ -241,123 +501,255 @@ export default async function HomePage() {
         </div>
       </section>
 
-      {/* 4. Interactive Energy Savings Calculator Widget */}
-      <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+      {/* 7. Direct Factory Audit & 4-Step Order-to-Port QC Timeline (3-Second Trust Anchor) */}
+      <section className="max-w-[1360px] mx-auto px-4 sm:px-6 lg:px-8 space-y-8">
+        <div className="bg-surface border border-rule rounded overflow-hidden">
+          {/* Upper Factory Infrastructure Split */}
+          <div className="grid grid-cols-1 lg:grid-cols-12 border-b border-rule">
+            <div className="lg:col-span-6 p-8 sm:p-10 space-y-5 flex flex-col justify-center">
+              <div className="font-mono text-[11px] uppercase tracking-widest text-terracotta font-semibold">
+                Inside the ArmorTherm Manufacturing Base
+              </div>
+              <h2 className="font-display text-3xl font-bold text-ink tracking-tight leading-tight">
+                Transparent Direct-Factory Production & Batch Lab Verification
+              </h2>
+              <p className="text-sm text-graphite leading-relaxed">
+                ArmorTherm operates continuous automated centrifugal glass wool spinning lines and closed-cell elastomeric rubber foam extrusion lines. Every export batch is tested in-house against ASTM C518, EN 13501-1, BS 476, and ISO 9001 before vacuum-compressed 40HQ container loading.
+              </p>
+              <div className="flex flex-wrap gap-3 pt-2">
+                <Link
+                  href="/#rfq-desk"
+                  className="px-5 py-3 bg-terracotta hover:bg-terracotta-hover text-white text-xs font-semibold rounded transition inline-flex items-center gap-2"
+                >
+                  <span>Book Live WhatsApp / Zoom Factory Tour</span>
+                  <ArrowRight className="w-3.5 h-3.5" />
+                </Link>
+                <Link
+                  href="/about"
+                  className="px-5 py-3 bg-surface border border-rule hover:border-ink text-ink text-xs font-semibold rounded transition"
+                >
+                  Factory & Lab Credentials
+                </Link>
+              </div>
+            </div>
+
+            <div className="lg:col-span-6 bg-wash border-t lg:border-t-0 lg:border-l border-rule flex flex-col">
+              <div className="relative min-h-[300px] lg:min-h-[360px] flex-1 overflow-hidden">
+                <LazyImage
+                  src="/api/media/view?key=uploads%2F2026%2F08%2F1787042349292-armortherm-high-tech-manufacturing-facility.jpg"
+                  alt="ArmorTherm Automated Glass Wool Spinning and Rubber Foam Extrusion Facility"
+                  fill
+                  sizes="(max-width: 1024px) 100vw, 50vw"
+                  className="object-cover"
+                />
+              </div>
+              <div className="px-5 py-3 bg-surface border-t border-rule flex items-center justify-between text-xs">
+                <span className="font-mono text-[11px] uppercase text-terracotta font-semibold">
+                  AUTOMATED EXPORT FACILITY
+                </span>
+                <span className="text-graphite">
+                  Centrifugal Glass Wool Spinning · Elastomeric Extrusion · Fire Lab
+                </span>
+              </div>
+            </div>
+          </div>
+
+          {/* Lower 4-Step Order-to-Port Quality Accountability Timeline */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x divide-rule bg-stonebg/40">
+            {qcSteps.map((item) => {
+              const Icon = item.icon;
+              return (
+                <div key={item.step} className="p-6 space-y-3">
+                  <div className="flex items-center justify-between">
+                    <span className="font-mono text-xs font-bold text-terracotta">
+                      STEP {item.step}
+                    </span>
+                    <Icon className="w-4 h-4 text-graphite" />
+                  </div>
+                  <h3 className="font-display text-sm font-bold text-ink">{item.title}</h3>
+                  <p className="text-xs text-graphite leading-relaxed">{item.desc}</p>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      </section>
+
+      {/* 8. Interactive ASTM Energy & Carbon ROI Calculator */}
+      <section className="max-w-[1360px] mx-auto px-4 sm:px-6 lg:px-8">
         <EnergyCalculator />
       </section>
 
-      {/* 5. Manufacturing Capability & Global Quality Assurance */}
-      <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div className="glass-panel rounded-3xl p-8 sm:p-12 border border-slate-700/80 bg-gradient-to-br from-slate-900/90 via-[#1c2541]/90 to-slate-900/90">
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-12 items-center">
-            <div className="lg:col-span-6 space-y-6">
-              <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-brand-500/20 text-brand-teal text-xs font-semibold">
-                <Factory className="w-3.5 h-3.5" />
-                Advanced OEM & Architectural Supply Infrastructure
-              </div>
-              <h2 className="text-3xl sm:text-4xl font-extrabold text-white tracking-tight">
-                Direct Export Factory Manufacturing & Stringent Testing
-              </h2>
-              <p className="text-slate-300 text-sm leading-relaxed">
-                ArmorTherm operates continuous automated glass wool spinning lines and elastomeric foam extrusion lines. Every batch is tested according to ASTM C518, EN 13501-1, BS 476, and ISO 9001 standards.
-              </p>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2">
-                <div className="p-4 rounded-xl bg-slate-950/60 border border-slate-800 space-y-1">
-                  <div className="font-bold text-white text-sm">Class A1 & Class 0 Fire Lab</div>
-                  <p className="text-xs text-slate-400">Strict in-house combustion and smoke density testing.</p>
-                </div>
-                <div className="p-4 rounded-xl bg-slate-950/60 border border-slate-800 space-y-1">
-                  <div className="font-bold text-white text-sm">ASTM / ISO Certifications</div>
-                  <p className="text-xs text-slate-400">Full thermal conductivity test reports for global compliance.</p>
-                </div>
-                <div className="p-4 rounded-xl bg-slate-950/60 border border-slate-800 space-y-1">
-                  <div className="font-bold text-white text-sm">Custom Dimensions & OEM</div>
-                  <p className="text-xs text-slate-400">Custom density, thickness, length, and facing foil laminations.</p>
-                </div>
-                <div className="p-4 rounded-xl bg-slate-950/60 border border-slate-800 space-y-1">
-                  <div className="font-bold text-white text-sm">Container Loading & Export</div>
-                  <p className="text-xs text-slate-400">Vacuum compression roll packing saving up to 50% ocean freight.</p>
-                </div>
-              </div>
-            </div>
-
-            <div className="lg:col-span-6 relative h-[380px] sm:h-[450px] rounded-2xl overflow-hidden shadow-2xl border border-slate-700">
-              <LazyImage
-                src="/api/media/view?key=uploads%2F2026%2F08%2F1787042349292-armortherm-high-tech-manufacturing-facility.jpg"
-                alt="ArmorTherm High-Tech Factory Infrastructure"
-                fill
-                sizes="(max-width: 1024px) 100vw, 50vw"
-                className="object-cover"
-              />
-              <div className="absolute inset-0 bg-gradient-to-t from-slate-950/80 via-transparent to-transparent flex items-end p-6 z-20">
-                <div className="text-white space-y-1">
-                  <div className="text-xs font-mono text-brand-accent uppercase">Automated Production Line</div>
-                  <div className="text-sm font-bold">Glass Wool Centrifugal Spinning & Rubber Foam Extrusion Facility</div>
-                </div>
-              </div>
-            </div>
+      {/* 9. Global Projects In Action + Ungated Architect & Specifier Resource Hub */}
+      <section className="max-w-[1360px] mx-auto px-4 sm:px-6 lg:px-8 space-y-8">
+        <div className="space-y-1.5">
+          <div className="font-mono text-[11px] uppercase tracking-widest text-terracotta font-semibold">
+            Projects In Action & Specifier Resources
           </div>
-        </div>
-      </section>
-
-      {/* 6. Technical Whitepapers */}
-      <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div className="flex flex-col md:flex-row md:items-end justify-between mb-10 gap-4">
-          <div>
-            <div className="text-brand-accent text-xs font-bold uppercase tracking-wider mb-2">
-              Engineering Knowledge Base
-            </div>
-            <h2 className="text-3xl font-bold text-white tracking-tight">
-              Technical Guides & Application Whitepapers
-            </h2>
-          </div>
-          <Link
-            href="/news"
-            className="inline-flex items-center text-sm font-semibold text-brand-teal hover:text-brand-accent transition"
-          >
-            <span>Browse All Technical Whitepapers</span>
-            <ArrowRight className="w-4 h-4 ml-1" />
-          </Link>
+          <h2 className="font-display text-3xl sm:text-4xl font-bold text-ink tracking-tight">
+            Proven Across Global Commercial & Industrial Builds
+          </h2>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
-          {latestArticles.map((article) => (
+        {/* 3 Real Application Case Profiles */}
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+          {projectCases.map((proj) => (
             <div
-              key={article.id}
-              className="glass-panel rounded-2xl p-6 border border-slate-700/60 hover:border-brand-accent/60 transition duration-300 flex flex-col justify-between group"
+              key={proj.title}
+              className="bg-surface border border-rule rounded p-6 flex flex-col justify-between gap-5"
             >
               <div className="space-y-3">
-                <div className="flex items-center justify-between text-xs text-slate-400">
-                  <span className="text-brand-teal font-semibold">{article.category}</span>
-                  <span>{new Date(article.publishedAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}</span>
+                <div className="font-mono text-[10px] uppercase tracking-widest font-semibold text-terracotta">
+                  {proj.region}
                 </div>
-                <Link href={`/news/${article.slug}`}>
-                  <h3 className="text-base font-bold text-white group-hover:text-brand-accent transition line-clamp-2">
-                    {article.title}
-                  </h3>
-                </Link>
-                <p className="text-xs text-slate-400 line-clamp-3 leading-relaxed">
-                  {article.summary}
-                </p>
+                <h3 className="font-display text-lg font-bold text-ink leading-snug">
+                  {proj.title}
+                </h3>
+                <p className="text-xs text-graphite leading-relaxed">{proj.challenge}</p>
               </div>
 
-              <div className="pt-4 mt-4 border-t border-slate-800">
-                <Link
-                  href={`/news/${article.slug}`}
-                  className="text-xs font-semibold text-brand-teal group-hover:text-brand-accent transition flex items-center gap-1"
-                >
-                  <span>Read Full Engineering Analysis</span>
-                  <ArrowRight className="w-3.5 h-3.5" />
-                </Link>
+              <div className="pt-4 border-t border-rule space-y-2.5">
+                <div className="flex items-center justify-between gap-2 text-xs">
+                  <span className="font-mono text-[10px] uppercase text-graphite">Specified:</span>
+                  <Link
+                    href={proj.productHref}
+                    className="font-semibold text-ink hover:text-terracotta transition text-right underline underline-offset-2"
+                  >
+                    {proj.product}
+                  </Link>
+                </div>
+                <div className="px-3 py-1.5 bg-stonebg border border-rule rounded font-mono text-[11px] text-ink font-semibold">
+                  {proj.outcome}
+                </div>
               </div>
             </div>
           ))}
         </div>
+
+        {/* 4-Tile Ungated Specifier Resource Strip */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 border border-rule rounded overflow-hidden bg-rule gap-px">
+          {ungatedResources.map((res) => (
+            <Link
+              key={res.title}
+              href={res.href}
+              className="bg-surface hover:bg-stonebg p-5 flex flex-col justify-between gap-3 transition group"
+            >
+              <div className="space-y-1.5">
+                <span className="font-mono text-[10px] uppercase tracking-wider font-bold text-terracotta">
+                  {res.code}
+                </span>
+                <h3 className="font-display text-sm font-bold text-ink group-hover:text-terracotta transition">
+                  {res.title}
+                </h3>
+                <p className="text-xs text-graphite">{res.desc}</p>
+              </div>
+              <span className="font-mono text-[11px] font-semibold text-ink group-hover:text-terracotta inline-flex items-center gap-1">
+                <span>Access Ungated</span>
+                <ArrowUpRight className="w-3.5 h-3.5" />
+              </span>
+            </Link>
+          ))}
+        </div>
       </section>
 
-      {/* 7. Quick Inquiries */}
-      <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+      {/* 10. Technical Whitepapers & Engineering Insights (Live Prisma Articles) */}
+      {latestArticles.length > 0 && (
+        <section className="max-w-[1360px] mx-auto px-4 sm:px-6 lg:px-8 space-y-8">
+          <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
+            <div className="space-y-1.5">
+              <div className="font-mono text-[11px] uppercase tracking-widest text-terracotta font-semibold">
+                Engineering Knowledge Base
+              </div>
+              <h2 className="font-display text-3xl font-bold text-ink tracking-tight">
+                Technical Guides & Standards Whitepapers
+              </h2>
+            </div>
+            <Link
+              href="/news"
+              className="inline-flex items-center gap-1.5 text-sm font-semibold text-ink hover:text-terracotta transition"
+            >
+              <span>Browse All Whitepapers</span>
+              <ArrowRight className="w-4 h-4" />
+            </Link>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+            {latestArticles.map((article) => (
+              <article
+                key={article.id}
+                className="bg-surface border border-rule hover:border-ink/40 rounded p-6 flex flex-col justify-between gap-5 transition group"
+              >
+                <div className="space-y-3">
+                  <div className="flex items-center justify-between text-[11px] font-mono text-graphite">
+                    <span className="text-terracotta font-semibold uppercase">
+                      {article.category}
+                    </span>
+                    <span className="inline-flex items-center gap-1">
+                      <Calendar className="w-3 h-3" />
+                      {new Date(article.publishedAt).toLocaleDateString('en-US', {
+                        month: 'short',
+                        day: 'numeric',
+                        year: 'numeric',
+                      })}
+                    </span>
+                  </div>
+                  <Link href={`/news/${article.slug}`}>
+                    <h3 className="font-display text-base font-bold text-ink group-hover:text-terracotta transition line-clamp-2 leading-snug">
+                      {article.title}
+                    </h3>
+                  </Link>
+                  <p className="text-xs text-graphite line-clamp-3 leading-relaxed">
+                    {article.summary}
+                  </p>
+                </div>
+
+                <div className="pt-4 border-t border-rule">
+                  <Link
+                    href={`/news/${article.slug}`}
+                    className="font-mono text-xs font-semibold text-ink group-hover:text-terracotta inline-flex items-center gap-1.5 transition"
+                  >
+                    <span>Read Engineering Analysis</span>
+                    <ArrowRight className="w-3.5 h-3.5" />
+                  </Link>
+                </div>
+              </article>
+            ))}
+          </div>
+        </section>
+      )}
+
+      {/* 11. Structured Engineering Specification FAQ (AEO / GEO Rich Snippets) */}
+      <section className="max-w-[1360px] mx-auto px-4 sm:px-6 lg:px-8">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+          <div className="lg:col-span-4 space-y-4">
+            <div className="font-mono text-[11px] uppercase tracking-widest text-terracotta font-semibold">
+              Specifier & Export FAQ
+            </div>
+            <h2 className="font-display text-3xl font-bold text-ink tracking-tight leading-tight">
+              Engineering, Certification & Logistics Questions
+            </h2>
+            <p className="text-sm text-graphite leading-relaxed">
+              Clear answers on fire standards, 40HQ vacuum packing, SGS inspection, and OEM custom manufacturing.
+            </p>
+            <div className="pt-2">
+              <Link
+                href="/contact"
+                className="inline-flex items-center gap-1.5 text-xs font-mono uppercase tracking-wider font-semibold text-terracotta hover:underline"
+              >
+                <span>Ask Our Thermal Engineers</span>
+                <ArrowRight className="w-3.5 h-3.5" />
+              </Link>
+            </div>
+          </div>
+
+          <div className="lg:col-span-8">
+            <EngineeringFaq />
+          </div>
+        </div>
+      </section>
+
+      {/* 12. Project-Ready RFQ & Free Sample Desk */}
+      <section className="max-w-[1360px] mx-auto px-4 sm:px-6 lg:px-8">
         <QuickInquirySection />
       </section>
     </div>

@@ -108,29 +108,29 @@ export default function AdminEmailMarketingPage() {
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-extrabold text-white tracking-tight">
-            Email Marketing & EDM Dispatcher
+          <h1 className="font-display text-2xl font-bold text-ink tracking-tight">
+            邮件营销与 EDM 群发中心
           </h1>
-          <p className="text-xs text-slate-400 mt-0.5">
-            Broadcast technical newsletters, product updates, and promotional campaigns to subscribers and inquiry leads.
+          <p className="text-xs text-graphite mt-1">
+            向官网订阅买家及历史询盘客户定向发送产品目录更新、技术白皮书及外贸促销邮件。
           </p>
         </div>
 
         <button
           onClick={handleTestSmtp}
           disabled={testingSmtp}
-          className="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-slate-200 rounded-xl text-xs font-semibold border border-slate-700 transition flex items-center gap-1.5 disabled:opacity-50"
+          className="px-4 py-2 bg-surface hover:bg-wash text-ink rounded text-xs font-semibold border border-rule transition flex items-center gap-1.5 disabled:opacity-50"
         >
-          <Mail className="w-4 h-4 text-brand-teal" />
-          {testingSmtp ? 'Testing SMTP Connection...' : 'Test SMTP Connection'}
+          <Mail className="w-4 h-4 text-terracotta" />
+          {testingSmtp ? '正在检测 SMTP 通道...' : '测试 SMTP 发信连接'}
         </button>
       </div>
 
       {smtpResult && (
-        <div className={`p-4 rounded-xl text-xs flex items-center gap-2 border ${
+        <div className={`p-4 rounded text-xs flex items-center gap-2 border ${
           smtpResult.success
-            ? 'bg-emerald-950/40 border-emerald-800/50 text-emerald-300'
-            : 'bg-red-950/40 border-red-800/50 text-red-300'
+            ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
+            : 'bg-red-50 border-red-200 text-red-700'
         }`}>
           {smtpResult.success ? <CheckCircle2 className="w-4 h-4 flex-shrink-0" /> : <AlertCircle className="w-4 h-4 flex-shrink-0" />}
           <span>{smtpResult.message}</span>
@@ -138,14 +138,14 @@ export default function AdminEmailMarketingPage() {
       )}
 
       {/* Campaign Broadcaster */}
-      <div className="glass-panel p-6 sm:p-8 rounded-2xl border border-slate-800 space-y-6">
-        <h2 className="text-lg font-bold text-white flex items-center gap-2 border-b border-slate-800 pb-3">
-          <Send className="w-5 h-5 text-brand-accent" />
-          Compose & Broadcast New EDM Campaign
+      <div className="glass-panel p-6 sm:p-8 space-y-6">
+        <h2 className="font-display text-base font-bold text-ink flex items-center gap-2 border-b border-rule pb-3">
+          <Send className="w-4 h-4 text-terracotta" />
+          新建并群发 EDM 营销邮件
         </h2>
 
         {campaignMsg && (
-          <div className="p-3 bg-brand-500/20 border border-brand-500/40 rounded-xl text-xs text-brand-teal font-medium">
+          <div className="p-3 bg-terracotta-wash border border-terracotta-border rounded text-xs text-terracotta font-medium">
             {campaignMsg}
           </div>
         )}
@@ -153,51 +153,51 @@ export default function AdminEmailMarketingPage() {
         <form onSubmit={handleSendCampaign} className="space-y-4 text-xs">
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
             <div>
-              <label className="block text-slate-300 font-semibold mb-1">Campaign Internal Title *</label>
+              <label className="block text-ink font-semibold mb-1">任务内部名称 *</label>
               <input
                 type="text"
                 required
                 value={title}
                 onChange={(e) => setTitle(e.target.value)}
-                placeholder="e.g. Aug 2026 Aerogel Product Launch"
-                className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3.5 py-2.5 text-white"
+                placeholder="例如：2026 年 Q4 玻璃棉与橡塑新品推广"
+                className="w-full px-3.5 py-2.5"
               />
             </div>
 
             <div>
-              <label className="block text-slate-300 font-semibold mb-1">Email Subject Line *</label>
+              <label className="block text-ink font-semibold mb-1">外贸邮件主题 (Subject) *</label>
               <input
                 type="text"
                 required
                 value={subject}
                 onChange={(e) => setSubject(e.target.value)}
-                placeholder="e.g. New Aerogel Blankets: Reduce Heat Loss by 90% in Steam Lines"
-                className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3.5 py-2.5 text-white"
+                placeholder="例如：Factory-Direct Class A1 Glass Wool & Class 0 Rubber Foam"
+                className="w-full px-3.5 py-2.5"
               />
             </div>
 
             <div>
-              <label className="block text-slate-300 font-semibold mb-1">Target Recipient Group</label>
+              <label className="block text-ink font-semibold mb-1">目标收件人分组</label>
               <select
                 value={recipientGroup}
                 onChange={(e) => setRecipientGroup(e.target.value)}
-                className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3.5 py-2.5 text-white"
+                className="w-full px-3.5 py-2.5"
               >
-                <option value="ALL">All Contacts (Subscribers + Inquiry Leads)</option>
-                <option value="SUBSCRIBERS">Newsletter Subscribers Only ({subscribers.length})</option>
-                <option value="INQUIRY_CLIENTS">Prospective RFQ Buyers Only</option>
+                <option value="ALL">全部联系人（订阅买家 + 询盘客户）</option>
+                <option value="SUBSCRIBERS">仅邮件订阅买家（{subscribers.length} 人）</option>
+                <option value="INQUIRY_CLIENTS">仅历史 RFQ 询盘买家</option>
               </select>
             </div>
           </div>
 
           <div>
-            <label className="block text-slate-300 font-semibold mb-1">Email Body (HTML format)</label>
+            <label className="block text-ink font-semibold mb-1">邮件正文（支持 HTML 格式）</label>
             <textarea
               rows={8}
               required
               value={content}
               onChange={(e) => setContent(e.target.value)}
-              className="w-full bg-slate-950 border border-slate-700 rounded-xl p-3 text-white font-mono"
+              className="w-full p-3 font-mono"
             />
           </div>
 
@@ -205,61 +205,61 @@ export default function AdminEmailMarketingPage() {
             <button
               type="submit"
               disabled={sendingCampaign}
-              className="px-6 py-3 bg-gradient-to-r from-brand-accent to-orange-600 hover:from-orange-500 hover:to-orange-700 text-white font-bold rounded-xl text-xs transition shadow-lg shadow-orange-500/25 active:scale-95 disabled:opacity-50 flex items-center gap-2 glow-accent"
+              className="px-6 py-3 bg-terracotta hover:bg-terracotta-hover text-white font-semibold rounded text-xs transition disabled:opacity-50 flex items-center gap-2"
             >
               <Send className="w-4 h-4" />
-              {sendingCampaign ? 'Dispatching Emails...' : 'Send Campaign Now'}
+              {sendingCampaign ? '正在批量发送邮件...' : '立即发送群发任务'}
             </button>
           </div>
         </form>
       </div>
 
       {/* Past Campaigns List */}
-      <div className="glass-panel rounded-2xl border border-slate-800 overflow-hidden">
-        <div className="p-6 border-b border-slate-800">
-          <h2 className="text-lg font-bold text-white">Campaign History</h2>
+      <div className="glass-panel overflow-hidden">
+        <div className="px-6 py-4 bg-wash border-b border-rule">
+          <h2 className="font-display text-sm font-bold text-ink">历史群发记录</h2>
         </div>
 
         <div className="overflow-x-auto">
           <table className="w-full text-left border-collapse text-xs">
             <thead>
-              <tr className="border-b border-slate-800 bg-slate-950/60 text-slate-400">
-                <th className="py-3 px-4 font-semibold">Title & Subject</th>
-                <th className="py-3 px-4 font-semibold">Target Group</th>
-                <th className="py-3 px-4 font-semibold">Sent Count</th>
-                <th className="py-3 px-4 font-semibold">Status</th>
-                <th className="py-3 px-4 font-semibold">Date Sent</th>
+              <tr className="border-b border-rule bg-stonebg text-graphite">
+                <th className="py-3 px-4 font-semibold">任务名称与邮件主题</th>
+                <th className="py-3 px-4 font-semibold">收件人分组</th>
+                <th className="py-3 px-4 font-semibold">已发送数量</th>
+                <th className="py-3 px-4 font-semibold">状态</th>
+                <th className="py-3 px-4 font-semibold">发送时间</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-800/60 text-slate-300">
+            <tbody className="divide-y divide-rule text-ink">
               {campaigns.length === 0 ? (
                 <tr>
-                  <td colSpan={5} className="py-8 text-center text-slate-500">
-                    No campaigns broadcast yet.
+                  <td colSpan={5} className="py-10 text-center text-graphite">
+                    暂无邮件群发记录。
                   </td>
                 </tr>
               ) : (
                 campaigns.map((camp) => (
-                  <tr key={camp.id} className="hover:bg-slate-900/50 transition">
+                  <tr key={camp.id} className="hover:bg-stonebg/60 transition">
                     <td className="py-3.5 px-4">
-                      <span className="font-bold text-white block">{camp.title}</span>
-                      <span className="text-[11px] text-slate-400">{camp.subject}</span>
+                      <span className="font-bold text-ink block">{camp.title}</span>
+                      <span className="text-[11px] text-graphite">{camp.subject}</span>
                     </td>
-                    <td className="py-3.5 px-4 font-medium text-brand-teal">
+                    <td className="py-3.5 px-4 font-mono font-medium text-terracotta">
                       {camp.recipientGroup}
                     </td>
-                    <td className="py-3.5 px-4 font-mono font-bold text-emerald-400">
-                      {camp.sentCount} emails sent
+                    <td className="py-3.5 px-4 font-mono font-bold text-emerald-700">
+                      {camp.sentCount} 封
                     </td>
                     <td className="py-3.5 px-4">
-                      <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${
-                        camp.status === 'SENT' ? 'bg-emerald-500/20 text-emerald-400' : 'bg-slate-800 text-slate-300'
+                      <span className={`px-2 py-0.5 rounded text-[11px] font-semibold border ${
+                        camp.status === 'SENT' ? 'bg-emerald-50 text-emerald-800 border-emerald-200' : 'bg-wash text-graphite border-rule'
                       }`}>
-                        {camp.status}
+                        {camp.status === 'SENT' ? '已发送' : camp.status}
                       </span>
                     </td>
-                    <td className="py-3.5 px-4 text-slate-400 font-mono">
-                      {camp.sentAt ? new Date(camp.sentAt).toLocaleString() : 'N/A'}
+                    <td className="py-3.5 px-4 text-graphite font-mono">
+                      {camp.sentAt ? new Date(camp.sentAt).toLocaleString('zh-CN') : '-'}
                     </td>
                   </tr>
                 ))

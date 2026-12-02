@@ -1,15 +1,30 @@
 'use client';
 
 import React, { useState, useEffect, useCallback } from 'react';
-import { Send, CheckCircle2, AlertCircle, ShieldCheck, Clock, Mail, Phone } from 'lucide-react';
+import {
+  Send,
+  CheckCircle2,
+  AlertCircle,
+  ShieldCheck,
+  Clock,
+  Phone,
+  Package,
+  Video,
+} from 'lucide-react';
 import TurnstileWidget from '@/components/TurnstileWidget';
 
+const VOLUME_TIERS = ['Free Sample Box', 'Trial / LCL', '1×20GP', '1×40HQ+', 'OEM Custom'];
+
 export default function QuickInquirySection() {
+  const [requestType, setRequestType] = useState<'quote' | 'sample' | 'tour'>('quote');
+  const [volumeTier, setVolumeTier] = useState('1×40HQ+');
+  const [materialSystem, setMaterialSystem] = useState('Glass Wool Insulation (Class A1)');
   const [formData, setFormData] = useState({
     name: '',
     email: '',
     phone: '',
     company: '',
+    country: '',
     message: '',
   });
 
@@ -31,7 +46,7 @@ export default function QuickInquirySection() {
         if (data?.settings) {
           setHotline(data.settings.whatsapp || data.settings.companyPhone || '+86 138 0000 8888');
         }
-      } catch (e) {
+      } catch {
         // Fallback
       }
     };
@@ -43,18 +58,30 @@ export default function QuickInquirySection() {
     setLoading(true);
     setError('');
 
+    const tag =
+      requestType === 'sample'
+        ? '[SAMPLE BOX]'
+        : requestType === 'tour'
+        ? '[LIVE VIDEO FACTORY TOUR]'
+        : '[PROJECT RFQ]';
+
     try {
       const res = await fetch('/api/inquiries', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ ...formData, turnstileToken }),
+        body: JSON.stringify({
+          ...formData,
+          productName: `${materialSystem} (${volumeTier})`,
+          message: `${tag} [System: ${materialSystem}] [Volume: ${volumeTier}]\n${formData.message}`,
+          turnstileToken,
+        }),
       });
 
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Failed to submit inquiry');
 
       setSuccess(true);
-      setFormData({ name: '', email: '', phone: '', company: '', message: '' });
+      setFormData({ name: '', email: '', phone: '', company: '', country: '', message: '' });
     } catch (err: any) {
       setError(err.message || 'Submission error');
     } finally {
@@ -63,57 +90,103 @@ export default function QuickInquirySection() {
   };
 
   return (
-    <div className="glass-panel rounded-3xl p-8 sm:p-12 border border-slate-700/80 bg-gradient-to-r from-slate-900/95 via-[#1c2541]/90 to-slate-900/95 shadow-2xl">
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-10">
-        <div className="lg:col-span-5 space-y-6">
-          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-brand-500/20 text-brand-teal text-xs font-semibold">
-            <Mail className="w-3.5 h-3.5" />
-            24-Hour International Engineering Desk
+    <div id="rfq-desk" className="bg-surface border border-rule rounded overflow-hidden">
+      <div className="grid grid-cols-1 lg:grid-cols-12">
+        {/* Left Export Authority Info Panel */}
+        <div className="lg:col-span-5 bg-ink text-white p-8 sm:p-10 flex flex-col justify-between gap-8">
+          <div className="space-y-5">
+            <div className="font-mono text-[11px] uppercase tracking-widest text-terracotta font-semibold">
+              Direct Export Engineering Desk
+            </div>
+            <h2 className="font-display text-3xl font-bold text-white tracking-tight leading-tight">
+              Request Ex-Factory Pricing, Free Samples, or a Live Video Plant Tour
+            </h2>
+            <p className="text-sm text-stone-400 leading-relaxed">
+              Send your thermal specification, pipe schedule, or container requirement. Our engineers respond directly from the factory floor with ASTM/EN compliance reports and optimized 40HQ loading quotes.
+            </p>
           </div>
-          <h2 className="text-3xl font-extrabold text-white tracking-tight">
-            Ready to Cut Thermal Energy Costs?
-          </h2>
-          <p className="text-slate-300 text-sm leading-relaxed">
-            Send us your operating temperature, equipment dimensions, or CAD drawings. Our thermal engineers will calculate precise heat savings and provide a competitive factory-direct quote.
-          </p>
 
-          <div className="space-y-3 pt-2">
-            <div className="flex items-center gap-3 text-xs text-slate-300">
-              <ShieldCheck className="w-4 h-4 text-brand-teal" />
-              <span>Full confidentiality and proprietary CAD protection guaranteed</span>
+          <div className="space-y-4 pt-6 border-t border-stone-800 text-xs text-stone-300">
+            <div className="flex items-start gap-3">
+              <Package className="w-4 h-4 text-terracotta flex-shrink-0 mt-0.5" />
+              <div>
+                <div className="font-semibold text-white">3–5 Day Free Sample Box Dispatch</div>
+                <div className="text-stone-400 mt-0.5">Physical glass wool, rubber foam & acoustic swatches via DHL/FedEx</div>
+              </div>
             </div>
-            <div className="flex items-center gap-3 text-xs text-slate-300">
-              <Clock className="w-4 h-4 text-brand-accent" />
-              <span>Customized technical proposals delivered in 24 business hours</span>
+            <div className="flex items-start gap-3">
+              <Video className="w-4 h-4 text-terracotta flex-shrink-0 mt-0.5" />
+              <div>
+                <div className="font-semibold text-white">Live WhatsApp / Zoom Factory Audit</div>
+                <div className="text-stone-400 mt-0.5">Inspect our production lines, combustion lab & loading yard in real time</div>
+              </div>
             </div>
-            <div className="flex items-center gap-3 text-xs text-slate-300">
-              <Phone className="w-4 h-4 text-brand-teal" />
-              <span>Direct WhatsApp Engineering Hotline: <strong>{hotline}</strong></span>
+            <div className="flex items-start gap-3">
+              <ShieldCheck className="w-4 h-4 text-terracotta flex-shrink-0 mt-0.5" />
+              <div>
+                <div className="font-semibold text-white">SGS / Intertek Pre-Shipment QC Supported</div>
+                <div className="text-stone-400 mt-0.5">Full batch test certificates & NDA protection for OEM/ODM partners</div>
+              </div>
+            </div>
+            <div className="flex items-center gap-3 pt-2 border-t border-stone-800">
+              <Phone className="w-4 h-4 text-terracotta flex-shrink-0" />
+              <span className="font-mono text-xs text-stone-200">
+                WhatsApp Direct: <strong>{hotline}</strong>
+              </span>
             </div>
           </div>
         </div>
 
-        <div className="lg:col-span-7">
+        {/* Right Structured Project RFQ Form */}
+        <div className="lg:col-span-7 p-8 sm:p-10 bg-surface">
           {success ? (
-            <div className="p-8 rounded-2xl bg-slate-950/80 border border-emerald-500/40 text-center space-y-4">
-              <div className="w-14 h-14 rounded-full bg-emerald-500/20 text-emerald-400 flex items-center justify-center mx-auto">
+            <div className="h-full flex flex-col items-center justify-center text-center py-12 space-y-4">
+              <div className="w-14 h-14 rounded bg-emerald-50 border border-emerald-200 text-emerald-700 flex items-center justify-center">
                 <CheckCircle2 className="w-8 h-8" />
               </div>
-              <h3 className="text-xl font-bold text-white">Inquiry Successfully Submitted!</h3>
-              <p className="text-sm text-slate-300 max-w-md mx-auto">
-                Thank you! Our international sales team has received your project details and will email you the engineering quotation within 24 hours.
+              <h3 className="font-display text-2xl font-bold text-ink">
+                Engineering Inquiry Received
+              </h3>
+              <p className="text-sm text-graphite max-w-md leading-relaxed">
+                Thank you. Your request has been routed to our international export engineering desk. Expect a formal response and datasheet package within 24 business hours.
               </p>
               <button
+                type="button"
                 onClick={() => setSuccess(false)}
-                className="px-5 py-2 bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-white rounded-lg transition"
+                className="px-5 py-2.5 bg-ink hover:bg-stone-800 text-xs font-semibold text-white rounded transition"
               >
-                Send Another Inquiry
+                Submit Another Request
               </button>
             </div>
           ) : (
-            <form onSubmit={handleSubmit} className="space-y-4">
+            <form onSubmit={handleSubmit} className="space-y-5">
+              {/* Segmented Request Mode Selector */}
+              <div className="grid grid-cols-3 gap-2 p-1 bg-wash border border-rule rounded">
+                {[
+                  { id: 'quote', label: 'Project Quotation' },
+                  { id: 'sample', label: 'Free Sample Box' },
+                  { id: 'tour', label: 'Video Factory Tour' },
+                ].map((tab) => (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    onClick={() => {
+                      setRequestType(tab.id as 'quote' | 'sample' | 'tour');
+                      if (tab.id === 'sample') setVolumeTier('Free Sample Box');
+                    }}
+                    className={`py-2 px-2 text-xs font-semibold rounded transition ${
+                      requestType === tab.id
+                        ? 'bg-surface text-ink shadow-hairline border border-rule'
+                        : 'text-graphite hover:text-ink'
+                    }`}
+                  >
+                    {tab.label}
+                  </button>
+                ))}
+              </div>
+
               {error && (
-                <div className="p-3 rounded-xl bg-red-950/40 border border-red-800/50 text-red-300 text-xs flex items-center gap-2">
+                <div className="p-3 rounded bg-red-50 border border-red-200 text-red-700 text-xs flex items-center gap-2">
                   <AlertCircle className="w-4 h-4 flex-shrink-0" />
                   <span>{error}</span>
                 </div>
@@ -121,69 +194,136 @@ export default function QuickInquirySection() {
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
-                  <input
-                    type="text"
-                    required
-                    placeholder="Your Name *"
-                    value={formData.name}
-                    onChange={(e) => setFormData({ ...formData, name: e.target.value })}
-                    className="w-full bg-slate-950/80 border border-slate-700 rounded-xl px-4 py-3 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-brand-accent transition"
-                  />
+                  <label className="block text-xs font-semibold text-ink mb-1">
+                    Material System
+                  </label>
+                  <select
+                    value={materialSystem}
+                    onChange={(e) => setMaterialSystem(e.target.value)}
+                    className="w-full bg-surface border border-rule rounded px-3.5 py-2.5 text-sm text-ink focus:outline-none focus:border-terracotta transition"
+                  >
+                    <option>Glass Wool Insulation (Class A1)</option>
+                    <option>Closed-Cell Elastomeric Rubber Foam (Class 0)</option>
+                    <option>Acoustic Soundproofing Panels (NRC 0.95)</option>
+                    <option>Removable Valve & Flange Jackets (1000°C)</option>
+                    <option>Multi-Product OEM / Container Mix</option>
+                  </select>
                 </div>
+
                 <div>
-                  <input
-                    type="email"
-                    required
-                    placeholder="Business Email *"
-                    value={formData.email}
-                    onChange={(e) => setFormData({ ...formData, email: e.target.value })}
-                    className="w-full bg-slate-950/80 border border-slate-700 rounded-xl px-4 py-3 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-brand-accent transition"
-                  />
+                  <label className="block text-xs font-semibold text-ink mb-1">
+                    Estimated Order Volume
+                  </label>
+                  <select
+                    value={volumeTier}
+                    onChange={(e) => setVolumeTier(e.target.value)}
+                    className="w-full bg-surface border border-rule rounded px-3.5 py-2.5 text-sm text-ink font-mono focus:outline-none focus:border-terracotta transition"
+                  >
+                    {VOLUME_TIERS.map((tier) => (
+                      <option key={tier} value={tier}>
+                        {tier}
+                      </option>
+                    ))}
+                  </select>
                 </div>
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
+                  <label className="block text-xs font-semibold text-ink mb-1">
+                    Full Name <span className="text-terracotta">*</span>
+                  </label>
                   <input
                     type="text"
-                    placeholder="WhatsApp / Phone"
-                    value={formData.phone}
-                    onChange={(e) => setFormData({ ...formData, phone: e.target.value })}
-                    className="w-full bg-slate-950/80 border border-slate-700 rounded-xl px-4 py-3 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-brand-accent transition"
+                    required
+                    placeholder="Your Name"
+                    value={formData.name}
+                    onChange={(e) => setFormData({ ...formData, name: e.target.value })}
+                    className="w-full bg-surface border border-rule rounded px-3.5 py-2.5 text-sm text-ink placeholder-stone-400 focus:outline-none focus:border-terracotta transition"
                   />
                 </div>
                 <div>
+                  <label className="block text-xs font-semibold text-ink mb-1">
+                    Corporate Email <span className="text-terracotta">*</span>
+                  </label>
+                  <input
+                    type="email"
+                    required
+                    placeholder="name@company.com"
+                    value={formData.email}
+                    onChange={(e) => setFormData({ ...formData, email: e.target.value })}
+                    className="w-full bg-surface border border-rule rounded px-3.5 py-2.5 text-sm text-ink placeholder-stone-400 focus:outline-none focus:border-terracotta transition"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                <div>
+                  <label className="block text-xs font-semibold text-ink mb-1">
+                    WhatsApp / Phone
+                  </label>
                   <input
                     type="text"
-                    placeholder="Company & Country"
+                    placeholder="+1 / +49 / +971..."
+                    value={formData.phone}
+                    onChange={(e) => setFormData({ ...formData, phone: e.target.value })}
+                    className="w-full bg-surface border border-rule rounded px-3.5 py-2.5 text-sm text-ink placeholder-stone-400 focus:outline-none focus:border-terracotta transition"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-ink mb-1">Company</label>
+                  <input
+                    type="text"
+                    placeholder="Company Name"
                     value={formData.company}
                     onChange={(e) => setFormData({ ...formData, company: e.target.value })}
-                    className="w-full bg-slate-950/80 border border-slate-700 rounded-xl px-4 py-3 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-brand-accent transition"
+                    className="w-full bg-surface border border-rule rounded px-3.5 py-2.5 text-sm text-ink placeholder-stone-400 focus:outline-none focus:border-terracotta transition"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-ink mb-1">
+                    Destination Country
+                  </label>
+                  <input
+                    type="text"
+                    placeholder="e.g. Germany, UAE"
+                    value={formData.country}
+                    onChange={(e) => setFormData({ ...formData, country: e.target.value })}
+                    className="w-full bg-surface border border-rule rounded px-3.5 py-2.5 text-sm text-ink placeholder-stone-400 focus:outline-none focus:border-terracotta transition"
                   />
                 </div>
               </div>
 
               <div>
+                <label className="block text-xs font-semibold text-ink mb-1">
+                  Technical Specifications & Project Notes <span className="text-terracotta">*</span>
+                </label>
                 <textarea
                   required
                   rows={3}
-                  placeholder="Describe your equipment (e.g. 6-inch steam valve, 350°C, 20 units required)... *"
+                  placeholder="Share required thickness, density (kg/m³), foil facing, operating temp, target port, or preferred video tour time..."
                   value={formData.message}
                   onChange={(e) => setFormData({ ...formData, message: e.target.value })}
-                  className="w-full bg-slate-950/80 border border-slate-700 rounded-xl p-4 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-brand-accent transition resize-none"
+                  className="w-full bg-surface border border-rule rounded p-3.5 text-sm text-ink placeholder-stone-400 focus:outline-none focus:border-terracotta transition resize-none"
                 />
               </div>
 
-              <TurnstileWidget onVerify={handleTurnstileVerify} theme="dark" />
+              <TurnstileWidget onVerify={handleTurnstileVerify} theme="light" />
 
-              <button
-                type="submit"
-                disabled={loading}
-                className="w-full py-3.5 px-6 bg-gradient-to-r from-brand-accent to-orange-600 hover:from-orange-500 hover:to-orange-700 text-white font-bold rounded-xl text-sm transition shadow-xl shadow-orange-500/25 active:scale-95 disabled:opacity-50 flex items-center justify-center gap-2 glow-accent"
-              >
-                <Send className="w-4 h-4" />
-                {loading ? 'Transmitting Request...' : 'Send Inquiry to Engineering Team'}
-              </button>
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pt-1">
+                <div className="flex items-center gap-2 text-xs font-mono text-graphite">
+                  <Clock className="w-3.5 h-3.5 text-terracotta" />
+                  <span>Direct factory response within 24h</span>
+                </div>
+                <button
+                  type="submit"
+                  disabled={loading}
+                  className="py-3.5 px-7 bg-terracotta hover:bg-terracotta-hover text-white font-semibold rounded text-sm transition disabled:opacity-50 inline-flex items-center justify-center gap-2"
+                >
+                  <Send className="w-4 h-4" />
+                  <span>{loading ? 'Submitting...' : 'Submit Engineering Inquiry'}</span>
+                </button>
+              </div>
             </form>
           )}
         </div>

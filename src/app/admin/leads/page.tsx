@@ -293,16 +293,11 @@ Web: <a href="https://armortherm.com">www.armortherm.com</a></p>`);
       {/* Top Header */}
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
         <div>
-          <div className="flex items-center gap-2.5">
-            <span className="p-2 bg-gradient-to-br from-brand-accent to-orange-600 rounded-xl text-white shadow-lg shadow-orange-500/20">
-              <Sparkles className="w-5 h-5" />
-            </span>
-            <h1 className="text-2xl font-black text-white tracking-tight">
-              Active Marketing & Lead Hunter (主动营销与潜客中心)
-            </h1>
-          </div>
-          <p className="text-xs text-slate-400 mt-1">
-            Crawl Google Maps / Places by region & industry, extract official business emails from websites, and dispatch one-click personalized EDM campaigns.
+          <h1 className="font-display text-2xl font-bold text-ink tracking-tight">
+            主动获客雷达与潜客中心
+          </h1>
+          <p className="text-xs text-graphite mt-1">
+            按目标国家/城市与保温建材行业检索海外工程公司，自动抓取企业官网联系邮箱并一键发送外贸开发信。
           </p>
         </div>
 
@@ -312,18 +307,18 @@ Web: <a href="https://armortherm.com">www.armortherm.com</a></p>`);
             <>
               <button
                 onClick={() => setOutreachModalOpen(true)}
-                className="px-4 py-2 bg-gradient-to-r from-brand-accent to-orange-600 hover:from-orange-500 hover:to-orange-700 text-white font-bold rounded-xl text-xs flex items-center gap-2 shadow-lg shadow-orange-500/30 transition animate-pulse"
+                className="px-4 py-2 bg-terracotta hover:bg-terracotta-hover text-white font-semibold rounded text-xs flex items-center gap-2 transition"
               >
-                <Send className="w-4 h-4" />
-                One-Click Outreach ({selectedCountWithEmail} Ready)
+                <Send className="w-3.5 h-3.5" />
+                一键群发开发信（{selectedCountWithEmail} 个可发邮箱）
               </button>
 
               <button
                 onClick={handleDeleteSelected}
-                className="px-3.5 py-2 bg-red-950/60 hover:bg-red-900 border border-red-800 text-red-300 rounded-xl text-xs font-semibold flex items-center gap-1.5 transition"
+                className="px-3.5 py-2 bg-red-50 hover:bg-red-100 border border-red-200 text-red-700 rounded text-xs font-semibold flex items-center gap-1.5 transition"
               >
                 <Trash2 className="w-3.5 h-3.5" />
-                Delete Selected ({selectedIds.length})
+                批量删除（{selectedIds.length}）
               </button>
             </>
           )}
@@ -331,107 +326,107 @@ Web: <a href="https://armortherm.com">www.armortherm.com</a></p>`);
           <button
             onClick={handleExportCsv}
             disabled={leads.length === 0}
-            className="px-3.5 py-2 bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 rounded-xl text-xs font-semibold flex items-center gap-1.5 transition disabled:opacity-50"
+            className="px-3.5 py-2 bg-surface hover:bg-wash border border-rule text-ink rounded text-xs font-semibold flex items-center gap-1.5 transition disabled:opacity-50"
           >
-            <Download className="w-3.5 h-3.5 text-brand-teal" />
-            Export CSV
+            <Download className="w-3.5 h-3.5 text-terracotta" />
+            导出 CSV 客户表
           </button>
         </div>
       </div>
 
       {/* KPI Stats Ribbon */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
-        <div className="glass-panel p-4 rounded-2xl border border-slate-800 flex items-center justify-between">
+      <div className="grid grid-cols-2 sm:grid-cols-4 border border-rule rounded overflow-hidden bg-rule gap-px">
+        <div className="bg-surface p-4 flex items-center justify-between">
           <div>
-            <p className="text-[11px] font-medium text-slate-400">Total Leads (商机库)</p>
-            <p className="text-xl font-black text-white mt-0.5">{stats.totalLeads}</p>
+            <p className="text-[11px] font-medium text-graphite">潜客总库</p>
+            <p className="font-mono text-2xl font-bold text-ink mt-1 tabular-nums">{stats.totalLeads}</p>
           </div>
-          <Building2 className="w-7 h-7 text-slate-600" />
+          <Building2 className="w-5 h-5 text-graphite/60" />
         </div>
 
-        <div className="glass-panel p-4 rounded-2xl border border-slate-800 flex items-center justify-between">
+        <div className="bg-surface p-4 flex items-center justify-between">
           <div>
-            <p className="text-[11px] font-medium text-emerald-400">Verified Emails (有邮箱可触达)</p>
-            <p className="text-xl font-black text-emerald-400 mt-0.5">{stats.leadsWithEmail}</p>
+            <p className="text-[11px] font-medium text-emerald-700">有效可触达邮箱</p>
+            <p className="font-mono text-2xl font-bold text-emerald-800 mt-1 tabular-nums">{stats.leadsWithEmail}</p>
           </div>
-          <Mail className="w-7 h-7 text-emerald-500/50" />
+          <Mail className="w-5 h-5 text-emerald-700/60" />
         </div>
 
-        <div className="glass-panel p-4 rounded-2xl border border-slate-800 flex items-center justify-between">
+        <div className="bg-surface p-4 flex items-center justify-between">
           <div>
-            <p className="text-[11px] font-medium text-brand-teal">Emailed Leads (已发信)</p>
-            <p className="text-xl font-black text-brand-teal mt-0.5">
+            <p className="text-[11px] font-medium text-ink">已发送开发信</p>
+            <p className="font-mono text-2xl font-bold text-ink mt-1 tabular-nums">
               {stats.byStatus?.EMAILED || 0}
             </p>
           </div>
-          <Send className="w-7 h-7 text-brand-teal/50" />
+          <Send className="w-5 h-5 text-terracotta/70" />
         </div>
 
-        <div className="glass-panel p-4 rounded-2xl border border-slate-800 flex items-center justify-between">
+        <div className="bg-surface p-4 flex items-center justify-between">
           <div>
-            <p className="text-[11px] font-medium text-orange-400">Pending Leads (待触达)</p>
-            <p className="text-xl font-black text-orange-400 mt-0.5">
+            <p className="text-[11px] font-medium text-terracotta">待触达潜客</p>
+            <p className="font-mono text-2xl font-bold text-terracotta mt-1 tabular-nums">
               {stats.byStatus?.PENDING || 0}
             </p>
           </div>
-          <Clock className="w-7 h-7 text-orange-500/50" />
+          <Clock className="w-5 h-5 text-terracotta/70" />
         </div>
       </div>
 
       {/* Live Scraper / Crawler Box */}
-      <div className="glass-panel p-6 rounded-2xl border border-slate-800 space-y-4">
-        <div className="flex items-center justify-between border-b border-slate-800/80 pb-3">
+      <div className="glass-panel p-6 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-rule pb-3">
           <div className="flex items-center gap-2">
-            <Search className="w-4 h-4 text-brand-accent" />
-            <h2 className="text-sm font-bold text-white">
-              Launch Google Maps / Places Hunter (主动采集与深度邮箱提纯)
+            <Search className="w-4 h-4 text-terracotta" />
+            <h2 className="font-display text-sm font-bold text-ink">
+              全球地图与行业潜客定向采集
             </h2>
           </div>
-          <span className="text-[11px] text-slate-400 flex items-center gap-1">
-            <Info className="w-3.5 h-3.5 text-brand-teal" />
-            Supports Irvine (尔湾), California, Houston, London, etc.
+          <span className="text-[11px] text-graphite flex items-center gap-1">
+            <Info className="w-3.5 h-3.5 text-terracotta" />
+            支持欧美、中东、东南亚等任意城市与工程关键词
           </span>
         </div>
 
         <form onSubmit={handleStartScrape} className="grid grid-cols-1 md:grid-cols-4 gap-4 text-xs">
           <div>
-            <label className="block text-slate-300 font-semibold mb-1 flex items-center gap-1">
-              <MapPin className="w-3 h-3 text-red-400" /> Target Region / Area (目标城市/区域) *
+            <label className="block text-ink font-semibold mb-1 flex items-center gap-1">
+              <MapPin className="w-3 h-3 text-terracotta" /> 目标城市 / 区域 *
             </label>
             <input
               type="text"
               required
               value={scrapeRegion}
               onChange={(e) => setScrapeRegion(e.target.value)}
-              placeholder="e.g. Irvine, CA or 尔湾"
-              className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-white placeholder-slate-500 focus:border-brand-accent focus:outline-none"
+              placeholder="例如：Dubai, Munich, Houston"
+              className="w-full px-3 py-2"
             />
           </div>
 
           <div>
-            <label className="block text-slate-300 font-semibold mb-1 flex items-center gap-1">
-              <Building2 className="w-3 h-3 text-brand-teal" /> Industry / Keywords (公司类型/行业) *
+            <label className="block text-ink font-semibold mb-1 flex items-center gap-1">
+              <Building2 className="w-3 h-3 text-terracotta" /> 行业 / 关键词 *
             </label>
             <input
               type="text"
               required
               value={scrapeIndustry}
               onChange={(e) => setScrapeIndustry(e.target.value)}
-              placeholder="e.g. Construction, Insulation, HVAC"
-              className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-white placeholder-slate-500 focus:border-brand-accent focus:outline-none"
+              placeholder="例如：HVAC Contractor, Insulation, MEP"
+              className="w-full px-3 py-2"
             />
           </div>
 
           <div>
-            <label className="block text-slate-300 font-semibold mb-1 flex items-center gap-1">
-              <Key className="w-3 h-3 text-amber-400" /> Google Places API Key (可选, 免Key模式自适应)
+            <label className="block text-ink font-semibold mb-1 flex items-center gap-1">
+              <Key className="w-3 h-3 text-graphite" /> Google Places API Key（可选）
             </label>
             <input
               type="password"
               value={apiKey}
               onChange={(e) => setApiKey(e.target.value)}
-              placeholder="Leave empty for free open web mode"
-              className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-white placeholder-slate-500 focus:border-brand-accent focus:outline-none"
+              placeholder="留空则自动启用免费开放采集模式"
+              className="w-full px-3 py-2"
             />
           </div>
 
@@ -439,17 +434,17 @@ Web: <a href="https://armortherm.com">www.armortherm.com</a></p>`);
             <button
               type="submit"
               disabled={isScraping}
-              className="w-full py-2.5 bg-gradient-to-r from-brand-accent to-orange-600 hover:from-orange-500 hover:to-orange-700 text-white font-bold rounded-xl text-xs transition shadow-lg shadow-orange-500/20 active:scale-95 disabled:opacity-50 flex items-center justify-center gap-2 glow-accent"
+              className="w-full py-2.5 bg-terracotta hover:bg-terracotta-hover text-white font-semibold rounded text-xs transition disabled:opacity-50 flex items-center justify-center gap-2"
             >
               {isScraping ? (
                 <>
                   <RefreshCw className="w-4 h-4 animate-spin" />
-                  Crawling & Digging Emails...
+                  正在采集并提取邮箱...
                 </>
               ) : (
                 <>
                   <Sparkles className="w-4 h-4" />
-                  Start Crawling (开始采集)
+                  开始定向采集买家
                 </>
               )}
             </button>

@@ -1,5 +1,4 @@
 import React from 'react';
-import Image from 'next/image';
 import Link from 'next/link';
 import { getAllSettings } from '@/lib/settings';
 import {
@@ -8,11 +7,13 @@ import {
   Factory,
   CheckCircle2,
   Globe2,
-  Send,
-  Users,
+  ArrowRight,
   Flame,
-  FileCheck
+  FileCheck,
+  Video,
+  ChevronRight,
 } from 'lucide-react';
+import LazyImage from '@/components/ui/LazyImage';
 import { Metadata } from 'next';
 
 export const revalidate = 60;
@@ -20,112 +21,159 @@ export const revalidate = 60;
 export async function generateMetadata(): Promise<Metadata> {
   const settings = await getAllSettings();
   return {
-    title: `About ${settings.companyName} | Global Thermal Insulation Manufacturer`,
-    description: `Learn about ArmorTherm manufacturing capabilities, ISO9001 certified R&D laboratories, ASTM testing, and worldwide export presence.`,
+    title: `Factory, Testing Lab & Certifications | ${settings.companyName}`,
+    description:
+      'Inspect ArmorTherm direct manufacturing infrastructure, ISO 9001 certified R&D and combustion testing laboratory, ASTM C518 / EN 13501-1 compliance, and global 40HQ export operations.',
   };
 }
 
 export default async function AboutPage() {
-  const settings = await getAllSettings();
+  const certifications = [
+    { icon: ShieldCheck, code: 'ISO 9001:2015', desc: 'Quality Management System' },
+    { icon: Award, code: 'CE MARK', desc: 'European Conformity Compliance' },
+    { icon: Flame, code: 'EN 13501-1 A1', desc: 'Euroclass Non-Combustible' },
+    { icon: CheckCircle2, code: 'BS 476 CLASS 0', desc: 'Flame Spread & Propagation' },
+  ];
 
   return (
-    <div className="py-12 space-y-16 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-      {/* Hero Header */}
-      <div className="glass-panel rounded-3xl p-8 sm:p-12 border border-slate-700/80 bg-gradient-to-r from-slate-900 via-[#1c2541] to-slate-900 text-center space-y-4">
-        <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-brand-500/20 text-brand-teal text-xs font-semibold">
-          <Factory className="w-3.5 h-3.5" />
-          Engineered Thermal Containment Systems
-        </div>
-        <h1 className="text-3xl sm:text-5xl font-extrabold text-white tracking-tight">
-          About ArmorTherm Thermal Solutions
-        </h1>
-        <p className="text-slate-300 text-sm sm:text-base max-w-3xl mx-auto leading-relaxed">
-          Headquartered in a high-tech industrial export zone, ArmorTherm is a premier global manufacturer dedicated to engineered high-temperature insulation jackets, silica aerogel blankets, and refractory ceramic fiber products rated up to 1400°C.
-        </p>
-      </div>
+    <div className="pb-24 space-y-16">
+      {/* Header */}
+      <section className="bg-surface border-b border-rule bg-arch-grid">
+        <div className="max-w-[1360px] mx-auto px-4 sm:px-6 lg:px-8 py-14 space-y-5">
+          <nav className="flex items-center gap-2 font-mono text-[11px] uppercase tracking-wider text-graphite">
+            <Link href="/" className="hover:text-terracotta transition">
+              Home
+            </Link>
+            <ChevronRight className="w-3.5 h-3.5" />
+            <span className="text-ink font-semibold">Factory & Testing Lab</span>
+          </nav>
 
-      {/* 2. Core Pillars */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
-        <div className="glass-panel p-8 rounded-2xl border border-slate-800 space-y-4">
-          <div className="w-12 h-12 rounded-xl bg-brand-500/20 text-brand-teal flex items-center justify-center">
-            <Factory className="w-6 h-6" />
+          <div className="font-mono text-[11px] uppercase tracking-widest text-terracotta font-semibold">
+            DIRECT INDUSTRIAL INSULATION MANUFACTURER
           </div>
-          <h3 className="text-xl font-bold text-white">Modern Manufacturing Base</h3>
-          <p className="text-sm text-slate-400 leading-relaxed">
-            Our 25,000 m² facility features computer-controlled laser fabric cutting, ultrasonic sewing, high-pressure aerogel impregnation autoclaves, and automated needle-punching lines.
+          <h1 className="font-display text-3xl sm:text-5xl font-bold text-ink tracking-tight max-w-4xl">
+            Automated Thermal Insulation Manufacturing & In-House ASTM / EN Testing
+          </h1>
+          <p className="text-base text-graphite max-w-3xl leading-relaxed">
+            ArmorTherm operates continuous centrifugal glass wool spinning lines, closed-cell elastomeric rubber foam extrusion lines, acoustic panel fabrication workshops, and 3D-CAD removable valve jacket sewing cells serving global EPCs, HVAC contractors, and architectural distributors.
           </p>
         </div>
+      </section>
 
-        <div className="glass-panel p-8 rounded-2xl border border-slate-800 space-y-4">
-          <div className="w-12 h-12 rounded-xl bg-brand-accent/20 text-brand-accent flex items-center justify-center">
-            <FileCheck className="w-6 h-6" />
+      {/* Factory Visual + Pillars */}
+      <section className="max-w-[1360px] mx-auto px-4 sm:px-6 lg:px-8 space-y-10">
+        <div className="bg-surface border border-rule rounded overflow-hidden grid grid-cols-1 lg:grid-cols-12">
+          <div className="lg:col-span-7 relative min-h-[320px] lg:min-h-[420px] bg-wash">
+            <LazyImage
+              src="/api/media/view?key=uploads%2F2026%2F08%2F1787042349292-armortherm-high-tech-manufacturing-facility.jpg"
+              alt="ArmorTherm Automated Manufacturing Facility"
+              fill
+              sizes="(max-width: 1024px) 100vw, 60vw"
+              className="object-cover"
+            />
           </div>
-          <h3 className="text-xl font-bold text-white">ASTM / ISO Testing Lab</h3>
-          <p className="text-sm text-slate-400 leading-relaxed">
-            In-house Guarded Hot Plate apparatus (ASTM C177 / ISO 8302) verifies precise thermal conductivity lambda values from cryogenic -200°C to extreme heat 1400°C.
-          </p>
+          <div className="lg:col-span-5 p-8 sm:p-10 flex flex-col justify-between gap-6 border-t lg:border-t-0 lg:border-l border-rule">
+            <div className="space-y-4">
+              <div className="font-mono text-[11px] uppercase tracking-widest text-terracotta font-semibold">
+                LIVE TRANSPARENCY GUARANTEE
+              </div>
+              <h2 className="font-display text-2xl font-bold text-ink">
+                Inspect Our Factory Floor Live via WhatsApp or Zoom
+              </h2>
+              <p className="text-sm text-graphite leading-relaxed">
+                Before placing your first 20GP or 40HQ order, walk our spinning lines, extrusion ovens, thermal conductivity lab, and vacuum-compression loading bay live with our export engineers. SGS, Intertek, and Bureau Veritas inspectors are welcome at any production milestone.
+              </p>
+            </div>
+            <Link
+              href="/contact"
+              className="px-5 py-3.5 bg-terracotta hover:bg-terracotta-hover text-white text-xs font-semibold rounded transition inline-flex items-center justify-center gap-2"
+            >
+              <Video className="w-4 h-4" />
+              <span>Schedule Live Video Factory Audit</span>
+            </Link>
+          </div>
         </div>
 
-        <div className="glass-panel p-8 rounded-2xl border border-slate-800 space-y-4">
-          <div className="w-12 h-12 rounded-xl bg-emerald-500/20 text-emerald-400 flex items-center justify-center">
-            <Globe2 className="w-6 h-6" />
+        {/* 3 Core Infrastructure Columns */}
+        <div className="grid grid-cols-1 md:grid-cols-3 border border-rule rounded overflow-hidden bg-rule gap-px">
+          <div className="bg-surface p-8 space-y-4">
+            <div className="w-10 h-10 rounded bg-stonebg border border-rule text-terracotta flex items-center justify-center">
+              <Factory className="w-5 h-5" />
+            </div>
+            <h3 className="font-display text-xl font-bold text-ink">Modern Production Lines</h3>
+            <p className="text-sm text-graphite leading-relaxed">
+              Automated centrifugal glass wool spinning, closed-cell rubber foam extrusion, precision foil lamination (FSK / WMPVR), CNC cutting, and vacuum roll compression.
+            </p>
           </div>
-          <h3 className="text-xl font-bold text-white">Worldwide Export Supply</h3>
-          <p className="text-sm text-slate-400 leading-relaxed">
-            Trusted by EPC contractors, oil refineries, power plants, and marine vessel builders across North America, Europe, the Middle East, and Southeast Asia.
-          </p>
-        </div>
-      </div>
 
-      {/* 3. Quality & Certifications Section */}
-      <div className="glass-panel rounded-3xl p-8 sm:p-12 border border-slate-700 space-y-8">
-        <div className="text-center max-w-2xl mx-auto space-y-2">
-          <h2 className="text-2xl sm:text-3xl font-bold text-white">
-            International Compliance & Certifications
-          </h2>
-          <p className="text-slate-400 text-sm">
-            ArmorTherm thermal materials are certified to international quality and fire safety standards.
-          </p>
-        </div>
+          <div className="bg-surface p-8 space-y-4">
+            <div className="w-10 h-10 rounded bg-stonebg border border-rule text-terracotta flex items-center justify-center">
+              <FileCheck className="w-5 h-5" />
+            </div>
+            <h3 className="font-display text-xl font-bold text-ink">In-House ASTM / ISO Lab</h3>
+            <p className="text-sm text-graphite leading-relaxed">
+              Guarded Hot Plate & Heat Flow Meter (ASTM C518 / ISO 8302) verify batch thermal conductivity (λ), fire resistance, smoke density, and thickness recovery prior to dispatch.
+            </p>
+          </div>
 
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-6">
-          <div className="p-6 rounded-xl bg-slate-950/60 border border-slate-800 text-center space-y-2">
-            <ShieldCheck className="w-8 h-8 text-brand-teal mx-auto" />
-            <div className="font-bold text-white text-sm">ISO9001:2015</div>
-            <p className="text-[11px] text-slate-400">Quality Management System</p>
-          </div>
-          <div className="p-6 rounded-xl bg-slate-950/60 border border-slate-800 text-center space-y-2">
-            <Award className="w-8 h-8 text-brand-accent mx-auto" />
-            <div className="font-bold text-white text-sm">CE Certification</div>
-            <p className="text-[11px] text-slate-400">European Conformity Compliance</p>
-          </div>
-          <div className="p-6 rounded-xl bg-slate-950/60 border border-slate-800 text-center space-y-2">
-            <Flame className="w-8 h-8 text-orange-400 mx-auto" />
-            <div className="font-bold text-white text-sm">Class A1 Fireproof</div>
-            <p className="text-[11px] text-slate-400">EN 13501-1 Non-Combustible</p>
-          </div>
-          <div className="p-6 rounded-xl bg-slate-950/60 border border-slate-800 text-center space-y-2">
-            <CheckCircle2 className="w-8 h-8 text-emerald-400 mx-auto" />
-            <div className="font-bold text-white text-sm">RoHS & REACH</div>
-            <p className="text-[11px] text-slate-400">Eco-Friendly Inorganic Formula</p>
+          <div className="bg-surface p-8 space-y-4">
+            <div className="w-10 h-10 rounded bg-stonebg border border-rule text-terracotta flex items-center justify-center">
+              <Globe2 className="w-5 h-5" />
+            </div>
+            <h3 className="font-display text-xl font-bold text-ink">Global 40HQ Export Supply</h3>
+            <p className="text-sm text-graphite leading-relaxed">
+              Serving commercial architects, HVAC MEP contractors, petrochemical plants, and regional distributors across Europe, Middle East, North America, and Southeast Asia.
+            </p>
           </div>
         </div>
-      </div>
+      </section>
 
-      {/* 4. Global Contact CTA */}
-      <div className="text-center space-y-4">
-        <h3 className="text-2xl font-bold text-white">Partner with ArmorTherm Today</h3>
-        <p className="text-slate-400 text-sm max-w-lg mx-auto">
-          Contact our international engineering desk for bespoke 3D CAD design, sample testing, or volume wholesale quotations.
-        </p>
-        <Link
-          href="/contact"
-          className="inline-flex items-center justify-center px-8 py-3.5 bg-gradient-to-r from-brand-accent to-orange-600 text-white font-bold rounded-xl text-sm transition shadow-lg shadow-orange-500/25 active:scale-95"
-        >
-          <Send className="w-4 h-4 mr-2" />
-          Contact International Sales
-        </Link>
-      </div>
+      {/* Certifications Matrix */}
+      <section className="max-w-[1360px] mx-auto px-4 sm:px-6 lg:px-8">
+        <div className="bg-surface border border-rule rounded overflow-hidden">
+          <div className="px-6 sm:px-8 py-6 bg-wash border-b border-rule">
+            <h2 className="font-display text-2xl font-bold text-ink">
+              International Compliance & Fire Safety Standards
+            </h2>
+            <p className="text-sm text-graphite mt-1">
+              Batch test reports and compliance certificates are supplied with every export shipment.
+            </p>
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x divide-rule">
+            {certifications.map((cert) => {
+              const Icon = cert.icon;
+              return (
+                <div key={cert.code} className="p-6 space-y-2.5">
+                  <Icon className="w-6 h-6 text-terracotta" />
+                  <div className="font-mono text-sm font-bold text-ink">{cert.code}</div>
+                  <p className="text-xs text-graphite">{cert.desc}</p>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      </section>
+
+      {/* Bottom CTA */}
+      <section className="max-w-[1360px] mx-auto px-4 sm:px-6 lg:px-8">
+        <div className="bg-ink text-white rounded p-8 sm:p-10 flex flex-col md:flex-row md:items-center justify-between gap-6">
+          <div className="space-y-2">
+            <div className="font-mono text-[11px] uppercase tracking-widest text-terracotta font-semibold">
+              OEM & Distributor Partnerships
+            </div>
+            <h3 className="font-display text-2xl sm:text-3xl font-bold text-white">
+              Partner Directly with the ArmorTherm Manufacturing Base
+            </h3>
+          </div>
+          <Link
+            href="/contact"
+            className="px-7 py-3.5 bg-terracotta hover:bg-terracotta-hover text-white font-semibold rounded text-sm transition inline-flex items-center justify-center gap-2 whitespace-nowrap"
+          >
+            <span>Request Factory Quotation</span>
+            <ArrowRight className="w-4 h-4" />
+          </Link>
+        </div>
+      </section>
     </div>
   );
 }

@@ -1,0 +1,45 @@
+{
+  "projectId": "18224210528010098832",
+  "title": "ArmorTherm Flagship V2 — Swiss Architectural Benchmark (Updated with V2.1 Logo-Unified Authority)",
+  "stitchUrl": "https://stitch.withgoogle.com/projects/18224210528010098832",
+  "deviceType": "DESKTOP",
+  "lastSyncTime": "2026-12-02T12:15:39Z",
+  "activeDesignSystem": {
+    "name": "assets/5481087791155889963",
+    "displayName": "ArmorTherm V2.1 — Steel Navy & Thermal Amber (Logo-Unified)",
+    "colorMode": "LIGHT",
+    "primaryColor": "#132D46",
+    "secondaryAccent": "#D96B08",
+    "logoAmber": "#F29200",
+    "neutralColor": "#F6F5F1",
+    "headlineFont": "Space Grotesk",
+    "brandWordmarkFont": "Barlow Condensed",
+    "bodyFont": "Plus Jakarta Sans",
+    "monoFont": "JetBrains Mono",
+    "roundness": "ROUND_FOUR",
+    "adminLanguage": "zh-CN"
+  },
+  "screens": {
+    "v2_1-authority-homepage": {
+      "id": "f52f4dbc5dd949a9b5d67f1a28a18cad",
+      "label": "ArmorTherm V2.1 Brand-Unified & Factory Authority Homepage",
+      "sourceScreen": "projects/18224210528010098832/screens/f52f4dbc5dd949a9b5d67f1a28a18cad",
+      "width": 2560,
+      "height": 13844
+    },
+    "v2_1-chinese-admin-console": {
+      "id": "6f6a74b3490c482892c4c192cef71d6d",
+      "label": "ArmorTherm 外贸运营与增长控制台 (纯中文)",
+      "sourceScreen": "projects/18224210528010098832/screens/6f6a74b3490c482892c4c192cef71d6d",
+      "width": 2560,
+      "height": 2136
+    },
+    "v2_0-terracotta-reference": {
+      "id": "5fd847a9a19b4fa4844fc0dd3bb15030",
+      "label": "ArmorTherm V2.0 Original Terracotta Homepage (Reference)",
+      "sourceScreen": "projects/18224210528010098832/screens/5fd847a9a19b4fa4844fc0dd3bb15030",
+      "width": 2560,
+      "height": 12706
+    }
+  }
+}

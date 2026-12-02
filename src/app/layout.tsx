@@ -40,7 +40,7 @@ export async function generateMetadata(): Promise<Metadata> {
           url: `${baseUrl}/images/og-cover.jpg`,
           width: 1200,
           height: 630,
-          alt: `${settings.companyName} - High Temperature Thermal Insulation`,
+          alt: `${settings.companyName} - Industrial & Architectural Thermal Insulation`,
         },
       ],
       locale: 'en_US',
@@ -85,13 +85,22 @@ export default async function RootLayout({
   const orgSchema = generateOrganizationSchema(settings);
 
   return (
-    <html lang="en" className="dark scroll-smooth">
+    <html lang="en" className="scroll-smooth">
       <head>
+        {/* Architectural Typography Stack (Non-blocking web fonts with robust local fallbacks) */}
+        <link rel="preconnect" href="https://fonts.googleapis.com" />
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
+        <link
+          href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@700;800&family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap"
+          rel="stylesheet"
+        />
+
         {/* Schema.org Organization JSON-LD for Google & GEO */}
         <script
           type="application/ld+json"
           dangerouslySetInnerHTML={{ __html: JSON.stringify(orgSchema) }}
         />
+
         {/* LLM discovery link in HTML head */}
         <link rel="alternate" type="text/plain" href="/llms.txt" title="LLM Context" />
 
@@ -103,32 +112,12 @@ export default async function RootLayout({
             style={{ display: 'none' }}
           />
         )}
-
-        {/* Prevent theme flash */}
-        <script
-          dangerouslySetInnerHTML={{
-            __html: `
-              (function() {
-                try {
-                  var saved = localStorage.getItem('armor_theme');
-                  if (saved === 'light') {
-                    document.documentElement.classList.remove('dark');
-                    document.documentElement.classList.add('light');
-                  } else {
-                    document.documentElement.classList.remove('light');
-                    document.documentElement.classList.add('dark');
-                  }
-                } catch(e) {}
-              })();
-            `,
-          }}
-        />
       </head>
-      <body className="min-h-screen flex flex-col font-sans antialiased selection:bg-brand-accent selection:text-white">
+      <body className="min-h-screen flex flex-col bg-stonebg text-ink font-sans antialiased selection:bg-terracotta selection:text-white">
         {/* Google Translate Hidden Target */}
         <div id="google_translate_element" style={{ display: 'none' }} />
 
-        {/* Google Translate script with robust callback definition */}
+        {/* Google Translate script */}
         <Script id="google-translate-fn" strategy="beforeInteractive">
           {`
             window.googleTranslateElementInit = function() {

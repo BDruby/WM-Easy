@@ -1,0 +1,50 @@
+{
+  "projectId": "3134602483972863688",
+  "title": "ArmorTherm Nordic Precision Redesign",
+  "stitchUrl": "https://stitch.withgoogle.com/projects/3134602483972863688",
+  "deviceType": "DESKTOP",
+  "lastSyncTime": "2026-12-02T11:40:20Z",
+  "designSystem": {
+    "name": "assets/3433717309564978372",
+    "displayName": "ArmorTherm Nordic Precision",
+    "colorMode": "LIGHT",
+    "primaryColor": "#0F5257",
+    "neutralColor": "#FAFAFA",
+    "headlineFont": "Manrope",
+    "bodyFont": "Manrope",
+    "monoFont": "JetBrains Mono",
+    "roundness": "ROUND_EIGHT"
+  },
+  "screens": {
+    "homepage-v1": {
+      "id": "37c2981d06aa4274afbbf31e3e74dcea",
+      "label": "ArmorTherm | High-Performance Industrial & Architectural Insulation (Variant 1)",
+      "sourceScreen": "projects/3134602483972863688/screens/37c2981d06aa4274afbbf31e3e74dcea",
+      "width": 2560,
+      "height": 13670,
+      "canvasPosition": { "x": 0, "y": 1696 },
+      "screenshotUrl": "https://stitch.googleapis.com/v1/projects/3134602483972863688/files/e04a2e201646441bbe2741a5d06bea2f:download",
+      "htmlUrl": "https://stitch.googleapis.com/v1/projects/3134602483972863688/files/688839d2295d4cb1a867a7cd6d16dfb3:download"
+    },
+    "homepage-v2": {
+      "id": "3dca9117256c469e97213be0befd5bab",
+      "label": "ArmorTherm | High-Performance Industrial & Architectural Insulation (Variant 2)",
+      "sourceScreen": "projects/3134602483972863688/screens/3dca9117256c469e97213be0befd5bab",
+      "width": 2560,
+      "height": 12268,
+      "canvasPosition": { "x": 0, "y": 8787 },
+      "screenshotUrl": "https://stitch.googleapis.com/v1/projects/3134602483972863688/files/af8efbde3fdf42d38497f97bc38c00fd:download",
+      "htmlUrl": "https://stitch.googleapis.com/v1/projects/3134602483972863688/files/58356e6287f74e8ba8e09356f15582e1:download"
+    },
+    "admin-dashboard": {
+      "id": "f845da537d5b491bafc225dd8660d7ef",
+      "label": "ArmorTherm | Operations Overview Dashboard",
+      "sourceScreen": "projects/3134602483972863688/screens/f845da537d5b491bafc225dd8660d7ef",
+      "width": 2560,
+      "height": 2064,
+      "canvasPosition": { "x": 1376, "y": 1696 },
+      "screenshotUrl": "https://stitch.googleapis.com/v1/projects/3134602483972863688/files/f065aa2da59d4b19a39d6d31af406e40:download",
+      "htmlUrl": "https://stitch.googleapis.com/v1/projects/3134602483972863688/files/bdb6c1e09bf940b6a5a07a7341baf660:download"
+    }
+  }
+}

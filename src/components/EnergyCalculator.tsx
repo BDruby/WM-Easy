@@ -1,53 +1,64 @@
 'use client';
 
 import React, { useState } from 'react';
-import { Sliders, TrendingDown, DollarSign, Flame, Clock, Sparkles } from 'lucide-react';
+import { Sliders, ArrowRight, Flame, Leaf } from 'lucide-react';
 import InquiryModal from '@/components/InquiryModal';
 
 export default function EnergyCalculator() {
   const [tempC, setTempC] = useState<number>(250);
-  const [valveCount, setValveCount] = useState<number>(10);
+  const [valveCount, setValveCount] = useState<number>(15);
   const [operatingHours, setOperatingHours] = useState<number>(8000);
-  const [energyCostPerKwh, setEnergyCostPerKwh] = useState<number>(0.08); // $0.08 per kWh
+  const [energyCostPerKwh, setEnergyCostPerKwh] = useState<number>(0.1);
   const [inquiryOpen, setInquiryOpen] = useState(false);
 
-  // Simplified ASTM C1129 Heat loss model for uninsulated 6" valve vs 35mm jacket
-  // Approx uninsulated loss (W) = 2.5 * (tempC - 25)^1.25
+  // ASTM C1129 simplified heat-loss reduction model (bare 6" valve vs 35mm removable jacket)
   const bareLossWatts = Math.round(2.5 * Math.pow(Math.max(tempC - 25, 0), 1.22));
-  // Insulated loss is ~10% of bare loss (90% reduction)
   const insulatedLossWatts = Math.round(bareLossWatts * 0.1);
   const savedWattsPerUnit = bareLossWatts - insulatedLossWatts;
 
-  const totalKwhSavedYear = ((savedWattsPerUnit * valveCount * operatingHours) / 1000);
+  const totalKwhSavedYear = (savedWattsPerUnit * valveCount * operatingHours) / 1000;
   const annualDollarsSaved = Math.round(totalKwhSavedYear * energyCostPerKwh);
-  const estimatedCostOfJackets = valveCount * 380; // approx $380 per custom jacket
-  const paybackMonths = Math.max(1, Math.round((estimatedCostOfJackets / (annualDollarsSaved || 1)) * 12 * 10) / 10);
+  const co2MetricTonsSaved = Math.max(1, Math.round((totalKwhSavedYear * 0.42) / 1000));
+  const estimatedCostOfJackets = valveCount * 380;
+  const paybackMonths = Math.max(
+    1,
+    Math.round((estimatedCostOfJackets / (annualDollarsSaved || 1)) * 12 * 10) / 10
+  );
 
   return (
-    <div className="glass-panel rounded-3xl p-8 sm:p-12 border border-slate-700/80 bg-gradient-to-r from-slate-900 via-[#1c2541] to-slate-900 shadow-2xl">
-      <div className="text-center max-w-3xl mx-auto mb-10 space-y-2">
-        <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-brand-500/20 text-brand-teal text-xs font-semibold">
-          <Sliders className="w-3.5 h-3.5" />
-          Interactive ASTM Thermal Energy Audit Tool
+    <div id="roi-calculator" className="bg-surface border border-rule rounded overflow-hidden">
+      {/* Header Bar */}
+      <div className="px-6 sm:px-8 py-6 border-b border-rule bg-wash flex flex-col md:flex-row md:items-end justify-between gap-4">
+        <div className="space-y-1.5">
+          <div className="inline-flex items-center gap-2 font-mono text-[11px] uppercase tracking-widest text-terracotta font-semibold">
+            <Sliders className="w-3.5 h-3.5" />
+            <span>Interactive ASTM C1129 Thermal Energy Audit Tool</span>
+          </div>
+          <h2 className="font-display text-2xl sm:text-3xl font-bold text-ink tracking-tight">
+            Calculate Annual Energy Savings & CO₂ Reduction
+          </h2>
         </div>
-        <h2 className="text-3xl sm:text-4xl font-extrabold text-white tracking-tight">
-          Estimate Your Plant’s Annual Energy Savings
-        </h2>
-        <p className="text-slate-400 text-sm">
-          Adjust the operating temperature and uninsulated component count below to calculate direct dollar savings and payback ROI.
+        <p className="text-xs text-graphite max-w-md">
+          Adjust operating surface temperature and uninsulated component count to model direct factory ROI before requesting a formal thermal audit.
         </p>
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
-        {/* Controls Slider */}
-        <div className="lg:col-span-6 space-y-6 bg-slate-950/60 p-6 rounded-2xl border border-slate-800">
-          <div>
-            <div className="flex justify-between text-xs font-semibold text-slate-300 mb-2">
+      <div className="grid grid-cols-1 lg:grid-cols-12">
+        {/* Left 6 Columns: Input Parameters */}
+        <div className="lg:col-span-6 p-6 sm:p-8 space-y-6 border-b lg:border-b-0 lg:border-r border-rule">
+          <div className="font-mono text-[11px] uppercase tracking-wider font-semibold text-graphite">
+            Operating Parameters
+          </div>
+
+          <div className="space-y-2">
+            <div className="flex justify-between items-center text-xs font-semibold text-ink">
               <span className="flex items-center gap-1.5">
-                <Flame className="w-4 h-4 text-brand-accent" />
-                Operating Surface Temp
+                <Flame className="w-3.5 h-3.5 text-terracotta" />
+                Operating Surface Temperature
               </span>
-              <span className="text-brand-accent font-mono text-sm">{tempC}°C ({Math.round(tempC * 1.8 + 32)}°F)</span>
+              <span className="font-mono text-sm font-bold text-terracotta tabular-nums">
+                {tempC}°C ({Math.round(tempC * 1.8 + 32)}°F)
+              </span>
             </div>
             <input
               type="range"
@@ -56,19 +67,21 @@ export default function EnergyCalculator() {
               step={10}
               value={tempC}
               onChange={(e) => setTempC(Number(e.target.value))}
-              className="w-full h-2 bg-slate-800 rounded-lg appearance-none cursor-pointer accent-brand-accent"
+              className="w-full h-1.5 bg-wash rounded appearance-none cursor-pointer accent-terracotta"
             />
-            <div className="flex justify-between text-[10px] text-slate-500 mt-1">
+            <div className="flex justify-between font-mono text-[10px] text-graphite">
               <span>80°C (Steam)</span>
               <span>350°C (Thermal Oil)</span>
-              <span>650°C (Exhaust/Gas)</span>
+              <span>650°C (Exhaust)</span>
             </div>
           </div>
 
-          <div>
-            <div className="flex justify-between text-xs font-semibold text-slate-300 mb-2">
+          <div className="space-y-2">
+            <div className="flex justify-between items-center text-xs font-semibold text-ink">
               <span>Uninsulated Valves / Flanges</span>
-              <span className="text-brand-teal font-mono text-sm">{valveCount} units</span>
+              <span className="font-mono text-sm font-bold text-ink tabular-nums">
+                {valveCount} units
+              </span>
             </div>
             <input
               type="range"
@@ -77,94 +90,128 @@ export default function EnergyCalculator() {
               step={1}
               value={valveCount}
               onChange={(e) => setValveCount(Number(e.target.value))}
-              className="w-full h-2 bg-slate-800 rounded-lg appearance-none cursor-pointer accent-brand-teal"
+              className="w-full h-1.5 bg-wash rounded appearance-none cursor-pointer accent-ink"
             />
+            <div className="flex justify-between font-mono text-[10px] text-graphite">
+              <span>1 unit</span>
+              <span>50 units</span>
+              <span>100 units</span>
+            </div>
           </div>
 
-          <div className="grid grid-cols-2 gap-4 pt-2">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2">
             <div>
-              <label className="block text-[11px] font-semibold text-slate-400 mb-1">
+              <label className="block font-mono text-[10px] uppercase tracking-wider text-graphite font-semibold mb-1.5">
                 Annual Operating Hours
               </label>
               <select
                 value={operatingHours}
                 onChange={(e) => setOperatingHours(Number(e.target.value))}
-                className="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-xs text-white"
+                className="w-full bg-stonebg border border-rule rounded px-3 py-2.5 text-xs font-mono text-ink focus:outline-none focus:border-terracotta"
               >
-                <option value={4000}>4,000 hrs (1-2 shifts)</option>
+                <option value={4000}>4,000 hrs (1–2 shifts)</option>
                 <option value={6000}>6,000 hrs</option>
-                <option value={8000}>8,000 hrs (Continuous 24/7)</option>
+                <option value={8000}>8,000 hrs (24/7 Continuous)</option>
                 <option value={8760}>8,760 hrs (Full Year)</option>
               </select>
             </div>
 
             <div>
-              <label className="block text-[11px] font-semibold text-slate-400 mb-1">
-                Avg. Energy Cost ($/kWh)
+              <label className="block font-mono text-[10px] uppercase tracking-wider text-graphite font-semibold mb-1.5">
+                Energy Cost ($/kWh)
               </label>
               <select
                 value={energyCostPerKwh}
                 onChange={(e) => setEnergyCostPerKwh(Number(e.target.value))}
-                className="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-xs text-white"
+                className="w-full bg-stonebg border border-rule rounded px-3 py-2.5 text-xs font-mono text-ink focus:outline-none focus:border-terracotta"
               >
-                <option value={0.05}>$0.05 / kWh (Low)</option>
-                <option value={0.08}>$0.08 / kWh (US Avg)</option>
-                <option value={0.15}>$0.15 / kWh (EU Avg)</option>
-                <option value={0.25}>$0.25 / kWh (High)</option>
+                <option value={0.06}>$0.06 / kWh (Industrial Low)</option>
+                <option value={0.1}>$0.10 / kWh (US / APAC Avg)</option>
+                <option value={0.18}>$0.18 / kWh (EU Industrial)</option>
+                <option value={0.25}>$0.25 / kWh (High Tariff)</option>
               </select>
             </div>
           </div>
         </div>
 
-        {/* Results Output */}
-        <div className="lg:col-span-6 space-y-4">
-          <div className="p-6 rounded-2xl bg-gradient-to-br from-slate-900 to-[#1c2541] border border-brand-accent/40 shadow-xl space-y-4">
-            <div className="flex items-center justify-between border-b border-slate-700/80 pb-4">
+        {/* Right 6 Columns: Structured Audit Output Ledger */}
+        <div className="lg:col-span-6 p-6 sm:p-8 bg-stonebg/50 flex flex-col justify-between gap-6">
+          <div className="space-y-5">
+            <div className="font-mono text-[11px] uppercase tracking-wider font-semibold text-graphite">
+              Estimated Annual Audit Output
+            </div>
+
+            {/* Primary Savings Figure */}
+            <div className="bg-surface border border-rule rounded p-5 flex items-baseline justify-between gap-4">
               <div>
-                <span className="text-xs font-semibold text-slate-400 block uppercase">
-                  Projected Annual Energy Savings
-                </span>
-                <span className="text-4xl font-extrabold text-emerald-400 font-mono flex items-center">
-                  <DollarSign className="w-8 h-8 -mr-1" />
-                  {annualDollarsSaved.toLocaleString()}
-                  <span className="text-xs text-slate-400 font-sans ml-2">/ year</span>
-                </span>
+                <div className="font-mono text-[10px] uppercase tracking-wider text-graphite">
+                  Estimated Annual Cost Savings
+                </div>
+                <div className="font-brand text-4xl sm:text-5xl font-extrabold text-terracotta tabular-nums mt-1">
+                  ${annualDollarsSaved.toLocaleString()}
+                  <span className="font-mono text-xs font-normal text-graphite ml-1.5">/ year</span>
+                </div>
               </div>
               <div className="text-right">
-                <span className="text-xs font-semibold text-slate-400 block uppercase">
-                  Simple Payback
-                </span>
-                <span className="text-3xl font-extrabold text-brand-accent font-mono">
-                  {paybackMonths} <span className="text-xs font-sans text-slate-400">mo</span>
-                </span>
+                <div className="font-mono text-[10px] uppercase tracking-wider text-graphite">
+                  Heat Loss Cut
+                </div>
+                <div className="font-mono text-xl font-bold text-ink mt-1">90%</div>
               </div>
             </div>
 
-            <div className="grid grid-cols-2 gap-4 text-xs text-slate-300">
-              <div className="p-3 rounded-lg bg-slate-950/60 border border-slate-800">
-                <span className="text-slate-500 block text-[10px] uppercase">Heat Loss Reduction</span>
-                <strong className="text-white text-sm font-mono">90.2%</strong>
+            {/* Secondary Tabular Metrics */}
+            <div className="grid grid-cols-3 gap-3">
+              <div className="bg-surface border border-rule rounded p-3.5">
+                <div className="font-mono text-[10px] uppercase text-graphite">Payback ROI</div>
+                <div className="font-mono text-lg font-bold text-ink tabular-nums mt-1">
+                  {paybackMonths} <span className="text-[11px] font-normal text-graphite">mo</span>
+                </div>
               </div>
-              <div className="p-3 rounded-lg bg-slate-950/60 border border-slate-800">
-                <span className="text-slate-500 block text-[10px] uppercase">Touch Surface Temp</span>
-                <strong className="text-emerald-400 text-sm font-mono">&lt; 42°C (Safe)</strong>
+              <div className="bg-surface border border-rule rounded p-3.5">
+                <div className="font-mono text-[10px] uppercase text-graphite">Energy Saved</div>
+                <div className="font-mono text-lg font-bold text-ink tabular-nums mt-1">
+                  {Math.round(totalKwhSavedYear / 1000).toLocaleString()}
+                  <span className="text-[11px] font-normal text-graphite ml-1">MWh</span>
+                </div>
+              </div>
+              <div className="bg-surface border border-rule rounded p-3.5">
+                <div className="font-mono text-[10px] uppercase text-graphite flex items-center gap-1">
+                  <Leaf className="w-3 h-3 text-emerald-700" />
+                  CO₂ Cut
+                </div>
+                <div className="font-mono text-lg font-bold text-emerald-800 tabular-nums mt-1">
+                  {co2MetricTonsSaved}
+                  <span className="text-[11px] font-normal text-graphite ml-1">t/yr</span>
+                </div>
               </div>
             </div>
+          </div>
 
-            <div className="pt-2">
-              <button
-                onClick={() => setInquiryOpen(true)}
-                className="w-full py-3 bg-gradient-to-r from-brand-accent to-orange-600 hover:from-orange-500 hover:to-orange-700 text-white font-bold rounded-xl text-xs sm:text-sm transition shadow-lg shadow-orange-500/25 flex items-center justify-center gap-2 glow-accent"
-              >
-                <Sparkles className="w-4 h-4" />
-                Claim This Energy Saving Quotation Now
-              </button>
-            </div>
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-4 border-t border-rule">
+            <span className="font-mono text-[11px] text-graphite">
+              Est. bare loss: {bareLossWatts.toLocaleString()} W/unit → {insulatedLossWatts.toLocaleString()} W insulated
+            </span>
+            <button
+              type="button"
+              onClick={() => setInquiryOpen(true)}
+              className="px-5 py-3 bg-ink hover:bg-stone-800 text-white text-xs font-semibold rounded transition inline-flex items-center justify-center gap-2 whitespace-nowrap"
+            >
+              <span>Request Formal Thermal Audit</span>
+              <ArrowRight className="w-3.5 h-3.5" />
+            </button>
           </div>
         </div>
       </div>
 
-      <InquiryModal isOpen={inquiryOpen} onClose={() => setInquiryOpen(false)} />
+      <InquiryModal
+        isOpen={inquiryOpen}
+        onClose={() => setInquiryOpen(false)}
+        initialMode="quote"
+        defaultProduct={{
+          name: `Custom Thermal Audit (${valveCount} units @ ${tempC}°C)`,
+        }}
+      />
     </div>
   );
 }

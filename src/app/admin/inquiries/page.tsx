@@ -1,21 +1,18 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import {
   Inbox,
-  Search,
-  Filter,
   Trash2,
-  Edit,
   Mail,
   Phone,
   Building,
   Globe,
-  CheckCircle2,
   Clock,
   X,
   MessageSquare,
-  Send
+  CheckCircle2,
+  RefreshCw,
 } from 'lucide-react';
 
 interface Inquiry {
@@ -34,6 +31,21 @@ interface Inquiry {
   createdAt: string;
 }
 
+const STATUS_OPTIONS = [
+  { value: '', label: '全部询盘' },
+  { value: 'NEW', label: '新询盘' },
+  { value: 'CONTACTED', label: '跟进中' },
+  { value: 'QUOTED', label: '已报价' },
+  { value: 'CLOSED', label: '已归档' },
+];
+
+const STATUS_BADGE: Record<string, { label: string; cls: string }> = {
+  NEW: { label: '新询盘', cls: 'bg-terracotta-wash text-terracotta border-terracotta-border' },
+  CONTACTED: { label: '跟进中', cls: 'bg-amber-50 text-amber-800 border-amber-200' },
+  QUOTED: { label: '已报价', cls: 'bg-emerald-50 text-emerald-800 border-emerald-200' },
+  CLOSED: { label: '已归档', cls: 'bg-wash text-graphite border-rule' },
+};
+
 export default function AdminInquiriesPage() {
   const [inquiries, setInquiries] = useState<Inquiry[]>([]);
   const [loading, setLoading] = useState(true);
@@ -41,8 +53,9 @@ export default function AdminInquiriesPage() {
   const [selectedInquiry, setSelectedInquiry] = useState<Inquiry | null>(null);
   const [notes, setNotes] = useState('');
   const [updating, setUpdating] = useState(false);
+  const [savedNotice, setSavedNotice] = useState(false);
 
-  const fetchInquiries = async () => {
+  const fetchInquiries = useCallback(async () => {
     setLoading(true);
     try {
       const url = filterStatus ? `/api/inquiries?status=${filterStatus}` : '/api/inquiries';
@@ -52,15 +65,36 @@ export default function AdminInquiriesPage() {
         setInquiries(data.inquiries);
       }
     } catch (error) {
-      console.error('Failed to load inquiries:', error);
+      console.error('加载询盘失败:', error);
     } finally {
       setLoading(false);
     }
-  };
+  }, [filterStatus]);
 
   useEffect(() => {
     fetchInquiries();
-  }, [filterStatus]);
+  }, [fetchInquiries]);
+
+  const handleSelectInquiry = async (inq: Inquiry) => {
+    setSelectedInquiry(inq);
+    setNotes(inq.notes || '');
+    setSavedNotice(false);
+
+    if (!inq.isRead) {
+      try {
+        await fetch(`/api/inquiries/${inq.id}`, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ isRead: true }),
+        });
+        setInquiries((prev) =>
+          prev.map((item) => (item.id === inq.id ? { ...item, isRead: true } : item))
+        );
+      } catch {
+        // Ignore read mark failure
+      }
+    }
+  };
 
   const handleStatusChange = async (id: string, newStatus: string) => {
     try {
@@ -81,6 +115,7 @@ export default function AdminInquiriesPage() {
   const handleSaveNotes = async () => {
     if (!selectedInquiry) return;
     setUpdating(true);
+    setSavedNotice(false);
     try {
       await fetch(`/api/inquiries/${selectedInquiry.id}`, {
         method: 'PUT',
@@ -88,6 +123,7 @@ export default function AdminInquiriesPage() {
         body: JSON.stringify({ notes }),
       });
       setSelectedInquiry({ ...selectedInquiry, notes });
+      setSavedNotice(true);
       fetchInquiries();
     } catch (e) {
       console.error(e);
@@ -97,7 +133,7 @@ export default function AdminInquiriesPage() {
   };
 
   const handleDelete = async (id: string) => {
-    if (!confirm('Are you sure you want to delete this inquiry?')) return;
+    if (!confirm('确认永久删除该条海外询盘记录吗？')) return;
     try {
       await fetch(`/api/inquiries/${id}`, { method: 'DELETE' });
       fetchInquiries();
@@ -109,202 +145,263 @@ export default function AdminInquiriesPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+      {/* Header */}
+      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-extrabold text-white tracking-tight">
-            Inquiries & RFQ Management
+          <h1 className="font-display text-2xl font-bold text-ink tracking-tight">
+            海外询盘与寄样管理 (CRM)
           </h1>
-          <p className="text-xs text-slate-400 mt-0.5">
-            Track foreign buyer quote requests, change sales stages, and record internal follow-up notes.
+          <p className="text-xs text-graphite mt-1">
+            查看海外买家 RFQ 报价、免费样品盒及视频验厂预约，实时维护商机跟进阶段与内部备注。
           </p>
         </div>
 
-        {/* Status Filter */}
-        <div className="flex items-center gap-2">
-          <select
-            value={filterStatus}
-            onChange={(e) => setFilterStatus(e.target.value)}
-            className="bg-slate-900 border border-slate-700 text-slate-200 text-xs rounded-xl px-3 py-2 focus:outline-none focus:border-brand-accent"
-          >
-            <option value="">All Statuses</option>
-            <option value="NEW">NEW (Unprocessed)</option>
-            <option value="CONTACTED">CONTACTED</option>
-            <option value="QUOTED">QUOTED (Quotation Sent)</option>
-            <option value="CLOSED">CLOSED (Deal Signed)</option>
-          </select>
-        </div>
+        <button
+          type="button"
+          onClick={fetchInquiries}
+          className="px-3.5 py-2 bg-surface hover:bg-wash border border-rule rounded text-xs font-semibold text-ink inline-flex items-center gap-1.5 self-start sm:self-auto transition"
+        >
+          <RefreshCw className={`w-3.5 h-3.5 text-terracotta ${loading ? 'animate-spin' : ''}`} />
+          <span>刷新列表</span>
+        </button>
       </div>
 
-      {/* Inquiries Table */}
-      <div className="glass-panel rounded-2xl border border-slate-800 overflow-hidden">
-        <div className="overflow-x-auto">
-          <table className="w-full text-left border-collapse text-xs">
-            <thead>
-              <tr className="border-b border-slate-800 bg-slate-950/60 text-slate-400">
-                <th className="py-3 px-4 font-semibold">Client Name</th>
-                <th className="py-3 px-4 font-semibold">Contact Email</th>
-                <th className="py-3 px-4 font-semibold">Company / Country</th>
-                <th className="py-3 px-4 font-semibold">Product Requested</th>
-                <th className="py-3 px-4 font-semibold">Status Stage</th>
-                <th className="py-3 px-4 font-semibold">Date</th>
-                <th className="py-3 px-4 font-semibold text-right">Actions</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-800/60 text-slate-300">
-              {loading ? (
-                <tr>
-                  <td colSpan={7} className="py-8 text-center text-slate-500">
-                    Loading inquiries...
-                  </td>
-                </tr>
-              ) : inquiries.length === 0 ? (
-                <tr>
-                  <td colSpan={7} className="py-8 text-center text-slate-500">
-                    No inquiries match the current filter.
-                  </td>
-                </tr>
-              ) : (
-                inquiries.map((inq) => (
-                  <tr
-                    key={inq.id}
-                    onClick={() => {
-                      setSelectedInquiry(inq);
-                      setNotes(inq.notes || '');
-                    }}
-                    className={`hover:bg-slate-900/60 transition cursor-pointer ${
-                      !inq.isRead ? 'bg-brand-500/5 font-semibold' : ''
-                    }`}
-                  >
-                    <td className="py-3.5 px-4 font-bold text-white flex items-center gap-2">
-                      {!inq.isRead && <span className="w-2 h-2 rounded-full bg-brand-accent animate-pulse" />}
-                      {inq.name}
-                    </td>
-                    <td className="py-3.5 px-4 font-mono text-brand-teal">
-                      {inq.email}
-                    </td>
-                    <td className="py-3.5 px-4">
-                      <span className="block font-medium text-white">{inq.company || 'N/A'}</span>
-                      <span className="text-[11px] text-slate-400">{inq.country || 'Global'}</span>
-                    </td>
-                    <td className="py-3.5 px-4 font-medium text-brand-accent">
-                      {inq.product?.name || inq.productName || 'General Inquiry'}
-                    </td>
-                    <td className="py-3.5 px-4" onClick={(e) => e.stopPropagation()}>
-                      <select
-                        value={inq.status}
-                        onChange={(e) => handleStatusChange(inq.id, e.target.value)}
-                        className={`text-[11px] font-bold px-2 py-1 rounded border ${
-                          inq.status === 'NEW'
-                            ? 'bg-amber-950/40 text-amber-400 border-amber-800/60'
-                            : inq.status === 'QUOTED'
-                            ? 'bg-emerald-950/40 text-emerald-400 border-emerald-800/60'
-                            : inq.status === 'CONTACTED'
-                            ? 'bg-blue-950/40 text-blue-400 border-blue-800/60'
-                            : 'bg-slate-900 text-slate-300 border-slate-700'
+      {/* Filter Bar */}
+      <div className="flex flex-wrap items-center gap-2">
+        {STATUS_OPTIONS.map((opt) => (
+          <button
+            key={opt.value}
+            type="button"
+            onClick={() => setFilterStatus(opt.value)}
+            className={`px-3.5 py-1.5 rounded text-xs font-semibold border transition ${
+              filterStatus === opt.value
+                ? 'bg-terracotta text-white border-terracotta'
+                : 'bg-surface text-ink border-rule hover:border-ink'
+            }`}
+          >
+            {opt.label}
+          </button>
+        ))}
+        <span className="ml-auto font-mono text-xs text-graphite">
+          共 {inquiries.length} 条记录
+        </span>
+      </div>
+
+      {/* Main Split View: List Table + Detail Drawer */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+        <div
+          className={`${
+            selectedInquiry ? 'lg:col-span-7' : 'lg:col-span-12'
+          } bg-surface border border-rule rounded overflow-hidden`}
+        >
+          {loading ? (
+            <div className="py-16 text-center text-xs text-graphite">正在加载海外询盘数据...</div>
+          ) : inquiries.length === 0 ? (
+            <div className="py-16 text-center space-y-2">
+              <Inbox className="w-8 h-8 text-graphite/50 mx-auto" />
+              <p className="text-sm font-semibold text-ink">当前分类下暂无询盘</p>
+            </div>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full text-left border-collapse min-w-[580px]">
+                <thead>
+                  <tr className="bg-wash border-b border-rule text-[11px] font-semibold text-graphite">
+                    <th className="py-3 px-4">买家信息</th>
+                    <th className="py-3 px-4">意向产品与摘要</th>
+                    <th className="py-3 px-4">阶段</th>
+                    <th className="py-3 px-4">时间</th>
+                    <th className="py-3 px-4 text-right">操作</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-rule text-xs">
+                  {inquiries.map((inq) => {
+                    const badge = STATUS_BADGE[inq.status] || {
+                      label: inq.status,
+                      cls: 'bg-wash text-graphite border-rule',
+                    };
+                    const isSelected = selectedInquiry?.id === inq.id;
+                    return (
+                      <tr
+                        key={inq.id}
+                        onClick={() => handleSelectInquiry(inq)}
+                        className={`cursor-pointer transition ${
+                          isSelected ? 'bg-terracotta-wash/70' : 'hover:bg-stonebg/70'
                         }`}
                       >
-                        <option value="NEW">NEW</option>
-                        <option value="CONTACTED">CONTACTED</option>
-                        <option value="QUOTED">QUOTED</option>
-                        <option value="CLOSED">CLOSED</option>
-                      </select>
-                    </td>
-                    <td className="py-3.5 px-4 text-slate-400 font-mono">
-                      {new Date(inq.createdAt).toLocaleDateString('en-US', {
-                        month: 'short',
-                        day: 'numeric',
-                      })}
-                    </td>
-                    <td className="py-3.5 px-4 text-right" onClick={(e) => e.stopPropagation()}>
-                      <button
-                        onClick={() => handleDelete(inq.id)}
-                        title="Delete Inquiry"
-                        className="p-1.5 text-slate-500 hover:text-red-400 hover:bg-slate-800 rounded-lg transition"
-                      >
-                        <Trash2 className="w-4 h-4" />
-                      </button>
-                    </td>
-                  </tr>
-                ))
-              )}
-            </tbody>
-          </table>
+                        <td className="py-3.5 px-4">
+                          <div className="flex items-center gap-2">
+                            {!inq.isRead && (
+                              <span className="w-2 h-2 rounded-full bg-terracotta flex-shrink-0" />
+                            )}
+                            <span className="font-bold text-ink">{inq.name}</span>
+                          </div>
+                          <div className="text-[11px] text-graphite mt-0.5 truncate max-w-[180px]">
+                            {inq.company || inq.email}
+                            {inq.country ? ` · ${inq.country}` : ''}
+                          </div>
+                        </td>
+                        <td className="py-3.5 px-4 max-w-xs">
+                          <div className="font-semibold text-ink truncate">
+                            {inq.productName || inq.product?.name || '通用咨询'}
+                          </div>
+                          <div className="text-[11px] text-graphite truncate mt-0.5">
+                            {inq.message}
+                          </div>
+                        </td>
+                        <td className="py-3.5 px-4 whitespace-nowrap">
+                          <span
+                            className={`inline-block text-[11px] font-semibold px-2 py-0.5 rounded border ${badge.cls}`}
+                          >
+                            {badge.label}
+                          </span>
+                        </td>
+                        <td className="py-3.5 px-4 font-mono text-[11px] text-graphite whitespace-nowrap">
+                          {new Date(inq.createdAt).toLocaleDateString('zh-CN')}
+                        </td>
+                        <td
+                          className="py-3.5 px-4 text-right whitespace-nowrap"
+                          onClick={(e) => e.stopPropagation()}
+                        >
+                          <button
+                            type="button"
+                            onClick={() => handleDelete(inq.id)}
+                            className="p-1.5 text-graphite hover:text-red-700 hover:bg-red-50 rounded transition"
+                            title="删除询盘"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
         </div>
-      </div>
 
-      {/* Inquiry Detail Drawer Modal */}
-      {selectedInquiry && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm animate-in fade-in duration-200">
-          <div className="relative w-full max-w-2xl bg-[#0f172a] border border-slate-700 rounded-2xl shadow-2xl overflow-hidden space-y-6 p-6">
-            <div className="flex items-center justify-between border-b border-slate-800 pb-4">
+        {/* Right Detail Panel */}
+        {selectedInquiry && (
+          <div className="lg:col-span-5 bg-surface border border-rule rounded overflow-hidden sticky top-20">
+            <div className="px-5 py-4 bg-wash border-b border-rule flex items-center justify-between">
               <div>
-                <h3 className="text-lg font-bold text-white">
-                  RFQ Detail: {selectedInquiry.name}
-                </h3>
-                <span className="text-xs text-slate-400 font-mono">
-                  Submitted at: {new Date(selectedInquiry.createdAt).toLocaleString()}
-                </span>
+                <h2 className="font-display text-sm font-bold text-ink">
+                  {selectedInquiry.name}
+                </h2>
+                <div className="font-mono text-[11px] text-graphite mt-0.5 flex items-center gap-1">
+                  <Clock className="w-3 h-3" />
+                  {new Date(selectedInquiry.createdAt).toLocaleString('zh-CN')}
+                </div>
               </div>
               <button
+                type="button"
                 onClick={() => setSelectedInquiry(null)}
-                className="p-1.5 text-slate-400 hover:text-white rounded-lg"
+                className="p-1.5 text-graphite hover:text-ink border border-rule rounded bg-surface"
               >
-                <X className="w-5 h-5" />
+                <X className="w-4 h-4" />
               </button>
             </div>
 
-            <div className="grid grid-cols-2 gap-4 text-xs">
-              <div className="p-3 rounded-xl bg-slate-900 border border-slate-800 space-y-1">
-                <span className="text-slate-500 block">Email Address</span>
-                <a href={`mailto:${selectedInquiry.email}`} className="text-brand-teal font-mono font-semibold hover:underline">
-                  {selectedInquiry.email}
-                </a>
+            <div className="p-5 space-y-5 text-xs">
+              {/* Contact Meta Grid */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 p-3.5 bg-stonebg border border-rule rounded">
+                <div className="flex items-center gap-2 text-ink truncate">
+                  <Mail className="w-3.5 h-3.5 text-terracotta flex-shrink-0" />
+                  <a
+                    href={`mailto:${selectedInquiry.email}`}
+                    className="hover:text-terracotta hover:underline truncate font-mono"
+                  >
+                    {selectedInquiry.email}
+                  </a>
+                </div>
+                <div className="flex items-center gap-2 text-ink">
+                  <Phone className="w-3.5 h-3.5 text-terracotta flex-shrink-0" />
+                  <span className="font-mono">{selectedInquiry.phone || '未填写电话'}</span>
+                </div>
+                <div className="flex items-center gap-2 text-ink">
+                  <Building className="w-3.5 h-3.5 text-terracotta flex-shrink-0" />
+                  <span className="truncate">{selectedInquiry.company || '未填写公司'}</span>
+                </div>
+                <div className="flex items-center gap-2 text-ink">
+                  <Globe className="w-3.5 h-3.5 text-terracotta flex-shrink-0" />
+                  <span>{selectedInquiry.country || '未指定国家'}</span>
+                </div>
               </div>
-              <div className="p-3 rounded-xl bg-slate-900 border border-slate-800 space-y-1">
-                <span className="text-slate-500 block">Phone / WhatsApp</span>
-                <span className="text-white font-semibold">{selectedInquiry.phone || 'N/A'}</span>
-              </div>
-              <div className="p-3 rounded-xl bg-slate-900 border border-slate-800 space-y-1">
-                <span className="text-slate-500 block">Company Name</span>
-                <span className="text-white font-semibold">{selectedInquiry.company || 'N/A'}</span>
-              </div>
-              <div className="p-3 rounded-xl bg-slate-900 border border-slate-800 space-y-1">
-                <span className="text-slate-500 block">Country / Region</span>
-                <span className="text-white font-semibold">{selectedInquiry.country || 'Global'}</span>
-              </div>
-            </div>
 
-            {/* Message */}
-            <div className="space-y-1.5">
-              <label className="text-xs font-semibold text-slate-400">Buyer Requirements & Message:</label>
-              <div className="p-4 rounded-xl bg-slate-950 border border-slate-800 text-xs text-slate-200 whitespace-pre-wrap leading-relaxed">
-                {selectedInquiry.message}
+              {/* Requested Product & Message */}
+              <div className="space-y-2">
+                <div className="font-semibold text-graphite">意向产品与需求原文</div>
+                <div className="p-4 bg-stonebg border border-rule rounded space-y-2">
+                  <div className="font-bold text-ink">
+                    {selectedInquiry.productName || selectedInquiry.product?.name || '通用外贸询盘'}
+                  </div>
+                  <p className="text-ink whitespace-pre-wrap leading-relaxed">
+                    {selectedInquiry.message}
+                  </p>
+                </div>
               </div>
-            </div>
 
-            {/* Internal Notes */}
-            <div className="space-y-2">
-              <label className="text-xs font-semibold text-slate-400">Internal Sales Notes & Quotation Log:</label>
-              <textarea
-                rows={3}
-                value={notes}
-                onChange={(e) => setNotes(e.target.value)}
-                placeholder="e.g. Sent formal quotation $12,500 FOB on Aug 16. Waiting for client engineering approval..."
-                className="w-full bg-slate-950 border border-slate-700 rounded-xl p-3 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-brand-accent transition resize-none"
-              />
-              <div className="flex justify-end">
-                <button
-                  onClick={handleSaveNotes}
-                  disabled={updating}
-                  className="px-4 py-2 bg-brand-accent hover:bg-orange-600 text-white rounded-lg text-xs font-bold transition disabled:opacity-50"
-                >
-                  {updating ? 'Saving Notes...' : 'Save Internal Notes'}
-                </button>
+              {/* Stage Selector */}
+              <div className="space-y-2">
+                <label className="block font-semibold text-graphite">商机跟进阶段</label>
+                <div className="grid grid-cols-4 gap-1.5">
+                  {(['NEW', 'CONTACTED', 'QUOTED', 'CLOSED'] as const).map((st) => {
+                    const info = STATUS_BADGE[st];
+                    const active = selectedInquiry.status === st;
+                    return (
+                      <button
+                        key={st}
+                        type="button"
+                        onClick={() => handleStatusChange(selectedInquiry.id, st)}
+                        className={`py-2 px-2 rounded text-[11px] font-semibold border transition ${
+                          active
+                            ? 'bg-terracotta text-white border-terracotta'
+                            : 'bg-surface text-ink border-rule hover:border-ink'
+                        }`}
+                      >
+                        {info.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Internal Follow-Up Notes */}
+              <div className="space-y-2">
+                <label className="flex items-center gap-1.5 font-semibold text-graphite">
+                  <MessageSquare className="w-3.5 h-3.5 text-terracotta" />
+                  <span>内部跟进备注（报价单号 / 寄样快递单号 / 验厂记录）</span>
+                </label>
+                <textarea
+                  rows={4}
+                  value={notes}
+                  onChange={(e) => setNotes(e.target.value)}
+                  placeholder="记录沟通进展、FOB/CIF 报价详情、DHL 寄样单号等..."
+                  className="w-full bg-surface border border-rule rounded p-3 text-xs text-ink focus:outline-none focus:border-terracotta resize-none"
+                />
+                <div className="flex items-center justify-between pt-1">
+                  {savedNotice ? (
+                    <span className="inline-flex items-center gap-1 text-emerald-700 font-semibold">
+                      <CheckCircle2 className="w-3.5 h-3.5" />
+                      备注已保存
+                    </span>
+                  ) : (
+                    <span className="text-[11px] text-graphite">仅内部管理员可见</span>
+                  )}
+                  <button
+                    type="button"
+                    onClick={handleSaveNotes}
+                    disabled={updating}
+                    className="px-4 py-2 bg-terracotta hover:bg-terracotta-hover text-white font-semibold rounded text-xs transition disabled:opacity-50"
+                  >
+                    {updating ? '保存中...' : '保存跟进备注'}
+                  </button>
+                </div>
               </div>
             </div>
           </div>
-        </div>
-      )}
+        )}
+      </div>
     </div>
   );
 }

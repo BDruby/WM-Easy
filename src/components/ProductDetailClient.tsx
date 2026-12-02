@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
-import { Send, Download, Phone, Mail } from 'lucide-react';
+import { Send, Package, Video } from 'lucide-react';
 import InquiryModal from '@/components/InquiryModal';
 
 export default function ProductDetailClient({
@@ -12,36 +12,55 @@ export default function ProductDetailClient({
   autoOpenRfq?: boolean;
 }) {
   const [inquiryOpen, setInquiryOpen] = useState(autoOpenRfq || false);
+  const [mode, setMode] = useState<'quote' | 'sample' | 'tour'>('quote');
 
   useEffect(() => {
     if (autoOpenRfq) {
+      setMode('quote');
       setInquiryOpen(true);
     }
   }, [autoOpenRfq]);
 
+  const openModal = (targetMode: 'quote' | 'sample' | 'tour') => {
+    setMode(targetMode);
+    setInquiryOpen(true);
+  };
+
   return (
-    <div className="space-y-4 pt-4 border-t border-slate-800">
-      <div className="flex flex-col sm:flex-row gap-3">
+    <div className="space-y-3 pt-4 border-t border-rule">
+      <div className="flex flex-col sm:flex-row gap-2.5">
         <button
-          onClick={() => setInquiryOpen(true)}
-          className="flex-1 py-3.5 px-6 bg-gradient-to-r from-brand-accent to-orange-600 hover:from-orange-500 hover:to-orange-700 text-white font-bold rounded-xl text-sm transition shadow-xl shadow-orange-500/25 active:scale-95 flex items-center justify-center gap-2 glow-accent"
+          type="button"
+          onClick={() => openModal('quote')}
+          className="flex-1 py-3.5 px-5 bg-terracotta hover:bg-terracotta-hover text-white font-semibold rounded text-sm transition flex items-center justify-center gap-2"
         >
           <Send className="w-4 h-4" />
-          Request Factory Quotation (RFQ)
+          <span>Request Factory Quotation (RFQ)</span>
         </button>
 
         <button
-          onClick={() => setInquiryOpen(true)}
-          className="py-3.5 px-5 bg-slate-800 hover:bg-slate-700 text-slate-200 hover:text-white rounded-xl text-sm font-semibold transition border border-slate-700 flex items-center justify-center gap-2"
+          type="button"
+          onClick={() => openModal('sample')}
+          className="py-3.5 px-5 bg-surface hover:bg-stonebg text-ink border border-ink font-semibold rounded text-sm transition flex items-center justify-center gap-2"
         >
-          <Download className="w-4 h-4 text-brand-teal" />
-          PDF Datasheet
+          <Package className="w-4 h-4 text-terracotta" />
+          <span>Free Sample Swatch</span>
         </button>
       </div>
+
+      <button
+        type="button"
+        onClick={() => openModal('tour')}
+        className="w-full py-2.5 px-4 bg-stonebg hover:bg-wash text-ink border border-rule rounded text-xs font-mono uppercase tracking-wider font-semibold transition flex items-center justify-center gap-2"
+      >
+        <Video className="w-3.5 h-3.5 text-terracotta" />
+        <span>Schedule Live Video Factory & Lab Inspection for This SKU</span>
+      </button>
 
       <InquiryModal
         isOpen={inquiryOpen}
         onClose={() => setInquiryOpen(false)}
+        initialMode={mode}
         defaultProduct={{ id: product.id, name: product.name }}
       />
     </div>

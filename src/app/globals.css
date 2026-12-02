@@ -2,286 +2,306 @@
 @tailwind components;
 @tailwind utilities;
 
-/* Base HTML & Theme variables */
-html.dark {
-  color-scheme: dark;
-  background-color: #0b132b;
-  color: #f8fafc;
+/* ==========================================================================
+   ArmorTherm V2 — Swiss Architectural Monolith × Thermal Terracotta (#C83E1B)
+   ========================================================================== */
+
+:root {
+  color-scheme: light;
+  --bg-canvas: #F6F5F1;
+  --bg-surface: #FFFFFF;
+  --bg-wash: #ECEAE4;
+  --text-ink: #16181A;
+  --text-graphite: #525860;
+  --border-rule: #DDDAD2;
+  --accent-primary: #C83E1B;
+  --accent-hover: #A33013;
+  --accent-wash: #FDF2EE;
 }
 
-html.light {
-  color-scheme: light;
-  background-color: #f8fafc;
-  color: #0f172a;
+html {
+  background-color: var(--bg-canvas);
+  color: var(--text-ink);
+  scroll-behavior: smooth;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
 }
 
 body {
-  font-family: var(--font-inter), -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  background-color: var(--bg-canvas);
+  color: var(--text-ink);
+  font-family: "Plus Jakarta Sans", "PingFang SC", "Noto Sans SC", -apple-system, BlinkMacSystemFont, sans-serif;
   overflow-x: hidden;
-  transition: background-color 0.3s ease, color 0.3s ease;
 }
 
-html.dark body {
-  background-color: #0b132b;
-  color: #f8fafc;
-}
-
-html.light body {
-  background-color: #f8fafc;
-  color: #0f172a;
-}
-
-/* Custom modern scrollbars */
+/* Precision architectural scrollbars */
 ::-webkit-scrollbar {
-  width: 8px;
-  height: 8px;
+  width: 7px;
+  height: 7px;
 }
-html.dark ::-webkit-scrollbar-track {
-  background: #0b132b;
+::-webkit-scrollbar-track {
+  background: #F6F5F1;
 }
-html.dark ::-webkit-scrollbar-thumb {
-  background: #1c2541;
+::-webkit-scrollbar-thumb {
+  background: #C9C5BC;
+  border-radius: 2px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #A8A398;
+}
+
+/* Tabular numbers for technical specs, prices, and KPIs */
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Architectural surface utility (replaces legacy glassmorphism cleanly) */
+.arch-card {
+  background-color: #FFFFFF;
+  border: 1px solid #DDDAD2;
+  border-radius: 4px;
+  box-shadow: 0 1px 2px rgba(22, 24, 26, 0.03);
+}
+
+.arch-panel {
+  background-color: #FFFFFF;
+  border: 1px solid #DDDAD2;
   border-radius: 4px;
 }
-html.light ::-webkit-scrollbar-track {
-  background: #f1f5f9;
-}
-html.light ::-webkit-scrollbar-thumb {
-  background: #cbd5e1;
-  border-radius: 4px;
+
+/* Subtle engineering grid background for hero / headers */
+.bg-arch-grid {
+  background-image:
+    linear-gradient(to right, rgba(22, 24, 26, 0.04) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(22, 24, 26, 0.04) 1px, transparent 1px);
+  background-size: 40px 40px;
 }
 
-/* Glassmorphism & Panel utility */
-html.dark .glass-panel {
-  background: rgba(28, 37, 65, 0.75);
-  backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
-  border: 1px solid rgba(255, 255, 255, 0.08);
-}
-
-html.light .glass-panel {
-  background: rgba(255, 255, 255, 0.92);
-  backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
-  border: 1px solid rgba(226, 232, 240, 0.9);
-  box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.04), 0 8px 10px -6px rgba(0, 0, 0, 0.02);
-}
-
-html.dark .glass-header {
-  background: rgba(11, 19, 43, 0.88);
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
-  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
-}
-
-html.light .glass-header {
-  background: rgba(255, 255, 255, 0.92);
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
-  border-bottom: 1px solid rgba(226, 232, 240, 0.9);
-  box-shadow: 0 4px 15px -2px rgba(0, 0, 0, 0.05);
-}
-
-/* Glow effects */
-.glow-accent {
-  box-shadow: 0 0 25px -5px rgba(255, 90, 31, 0.4);
-}
-
-/* Light mode refined styles & anti-clash system */
-html.light {
-  color-scheme: light;
-  background-color: #f8fafc;
-  color: #0f172a;
-}
-
-html.light .bg-hero-pattern {
-  background-image: radial-gradient(rgba(15, 23, 42, 0.05) 1px, transparent 0);
-}
-
-html.light h1, html.light h2, html.light h3, html.light h4, html.light h5, html.light h6 {
-  color: #0f172a !important;
-}
-
-html.light .glass-panel {
-  background: rgba(255, 255, 255, 0.96);
-  border: 1px solid rgba(226, 232, 240, 0.95);
-  box-shadow: 0 10px 30px -5px rgba(0, 0, 0, 0.05), 0 4px 6px -2px rgba(0, 0, 0, 0.02);
-}
-
-html.light .glass-header {
-  background: rgba(255, 255, 255, 0.96);
-  border-bottom: 1px solid rgba(226, 232, 240, 0.95);
-  box-shadow: 0 4px 20px -2px rgba(0, 0, 0, 0.06);
-}
-
-/* Light mode dark background transforms */
-html.light [class*="bg-gradient-to-b from-[#0b132b]"],
-html.light [class*="bg-gradient-to-r from-slate-900"],
-html.light [class*="bg-gradient-to-br from-slate-900"] {
-  background-image: linear-gradient(180deg, #f8fafc 0%, #f1f5f9 50%, #f8fafc 100%) !important;
-}
-
-html.light .bg-slate-900, 
-html.light .bg-slate-950,
-html.light .bg-slate-950\/60,
-html.light .bg-slate-900\/80,
-html.light .bg-slate-900\/90 {
-  background-color: #ffffff !important;
-  border-color: #e2e8f0 !important;
-}
-
-html.light .bg-slate-800,
-html.light .bg-slate-800\/80,
-html.light .bg-slate-800\/60 {
-  background-color: #f1f5f9 !important;
-  color: #1e293b !important;
-  border-color: #e2e8f0 !important;
-}
-
-html.light .border-slate-800, 
-html.light .border-slate-700,
-html.light .border-slate-700\/60,
-html.light .border-slate-700\/80 {
-  border-color: #e2e8f0 !important;
-}
-
-/* High contrast typography in light mode */
-html.light .text-slate-100,
-html.light .text-slate-200,
-html.light .text-slate-300 {
-  color: #334155 !important;
-}
-
-html.light .text-slate-400 {
-  color: #64748b !important;
-}
-
-html.light .text-slate-500 {
-  color: #64748b !important;
-}
-
-/* Badge colors in light mode */
-html.light .text-brand-teal {
-  color: #0d9488 !important;
-}
-
-html.light .bg-brand-500\/20,
-html.light .bg-brand-500\/10 {
-  background-color: rgba(13, 148, 136, 0.12) !important;
-  border-color: rgba(13, 148, 136, 0.3) !important;
-}
-
-/* Ensure solid CTA buttons retain pure crisp white text */
-html.light .bg-brand-accent,
-html.light .bg-brand-accent *,
-html.light [class*="bg-brand-accent"],
-html.light [class*="bg-gradient-to-r from-brand-accent"],
-html.light [class*="bg-gradient-to-r from-brand-accent"] * {
-  color: #ffffff !important;
-}
-
-html.light input, html.light textarea, html.light select {
-  background-color: #ffffff !important;
-  border-color: #cbd5e1 !important;
-  color: #0f172a !important;
-}
-
-html.light input::placeholder, html.light textarea::placeholder {
-  color: #94a3b8 !important;
-}
-
-/* Prose markdown content styling for articles */
-.prose-dark h1 {
-  font-size: 2rem;
-  font-weight: 700;
-  margin-top: 1.5rem;
-  margin-bottom: 1rem;
-}
-html.dark .prose-dark h1 { color: #f8fafc; }
-html.light .prose-dark h1 { color: #0f172a; }
-
-.prose-dark h2 {
-  font-size: 1.5rem;
-  font-weight: 600;
-  margin-top: 1.75rem;
-  margin-bottom: 0.75rem;
-  padding-bottom: 0.5rem;
-  border-bottom: 1px solid rgba(148, 163, 184, 0.2);
-}
-html.dark .prose-dark h2 { color: #f1f5f9; }
-html.light .prose-dark h2 { color: #0f172a; }
-
-.prose-dark h3 {
-  font-size: 1.25rem;
-  font-weight: 600;
-  margin-top: 1.25rem;
-  margin-bottom: 0.5rem;
-}
-html.dark .prose-dark h3 { color: #e2e8f0; }
-html.light .prose-dark h3 { color: #1e293b; }
-
-.prose-dark p {
-  line-height: 1.75;
-  margin-bottom: 1rem;
-}
-html.dark .prose-dark p { color: #94a3b8; }
-html.light .prose-dark p { color: #475569; }
-
-.prose-dark ul, .prose-dark ol {
-  margin-left: 1.5rem;
-  margin-bottom: 1rem;
-  list-style-type: disc;
-}
-html.dark .prose-dark ul, html.dark .prose-dark ol { color: #94a3b8; }
-html.light .prose-dark ul, html.light .prose-dark ol { color: #475569; }
-
-.prose-dark li {
-  margin-bottom: 0.5rem;
-  line-height: 1.6;
-}
-
-.prose-dark table {
-  width: 100%;
-  border-collapse: collapse;
-  margin: 1.5rem 0;
-}
-html.dark .prose-dark th {
-  background: #1c2541;
-  color: #f8fafc;
-  padding: 10px 14px;
-  text-align: left;
-  border: 1px solid #334155;
-  font-size: 0.875rem;
-}
-html.light .prose-dark th {
-  background: #f1f5f9;
-  color: #0f172a;
-  padding: 10px 14px;
-  text-align: left;
-  border: 1px solid #cbd5e1;
-  font-size: 0.875rem;
-}
-
-html.dark .prose-dark td {
-  padding: 10px 14px;
-  border: 1px solid #334155;
-  color: #cbd5e1;
-  font-size: 0.875rem;
-}
-html.light .prose-dark td {
-  padding: 10px 14px;
-  border: 1px solid #cbd5e1;
-  color: #334155;
-  font-size: 0.875rem;
-}
-
-/* Hide Google Translate top banner if injected */
-.goog-te-banner-frame.skiptranslate {
+/* Hide Google Translate default top bar cleanly */
+.goog-te-banner-frame.skiptranslate,
+.VIpgJd-ZVi9od-ORHb-OEVmcd {
   display: none !important;
 }
 body {
-  top: 0px !important;
+  top: 0 !important;
 }
-.goog-te-gadget {
-  font-size: 0px !important;
+
+/* Technical Markdown Prose Styling (Articles & Product Descriptions) */
+.prose-arch {
+  color: #2D3136;
+  font-size: 0.965rem;
+  line-height: 1.75;
+}
+.prose-arch h1,
+.prose-arch h2,
+.prose-arch h3,
+.prose-arch h4 {
+  font-family: "Space Grotesk", "Plus Jakarta Sans", "PingFang SC", sans-serif;
+  color: #16181A;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+.prose-arch h1 { font-size: 1.875rem; margin-top: 2rem; margin-bottom: 1rem; }
+.prose-arch h2 { font-size: 1.45rem; margin-top: 2rem; margin-bottom: 0.85rem; padding-bottom: 0.5rem; border-bottom: 1px solid #DDDAD2; }
+.prose-arch h3 { font-size: 1.15rem; margin-top: 1.5rem; margin-bottom: 0.6rem; }
+.prose-arch p { margin-bottom: 1.15rem; }
+.prose-arch ul, .prose-arch ol { padding-left: 1.35rem; margin-bottom: 1.15rem; }
+.prose-arch ul { list-style-type: disc; }
+.prose-arch ol { list-style-type: decimal; }
+.prose-arch li { margin-bottom: 0.45rem; }
+.prose-arch strong { color: #16181A; font-weight: 700; }
+.prose-arch a { color: #C83E1B; text-decoration: underline; text-underline-offset: 3px; }
+.prose-arch a:hover { color: #A33013; }
+.prose-arch blockquote {
+  border-left: 3px solid #C83E1B;
+  background-color: #F6F5F1;
+  padding: 0.9rem 1.25rem;
+  margin: 1.25rem 0;
+  color: #3E434A;
+}
+.prose-arch table {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 1.5rem 0;
+  font-size: 0.875rem;
+  border: 1px solid #DDDAD2;
+}
+.prose-arch th {
+  background-color: #ECEAE4;
+  color: #16181A;
+  font-family: "JetBrains Mono", monospace;
+  font-size: 0.75rem;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  text-align: left;
+  padding: 0.75rem 1rem;
+  border-bottom: 1px solid #DDDAD2;
+}
+.prose-arch td {
+  padding: 0.75rem 1rem;
+  border-bottom: 1px solid #DDDAD2;
+  background-color: #FFFFFF;
+}
+.prose-arch img {
+  border-radius: 4px;
+  border: 1px solid #DDDAD2;
+  margin: 1.5rem 0;
+}
+.prose-arch code {
+  font-family: "JetBrains Mono", monospace;
+  background-color: #ECEAE4;
+  color: #16181A;
+  padding: 0.15rem 0.4rem;
+  border-radius: 3px;
+  font-size: 0.85em;
+}
+
+/* ==========================================================================
+   Admin V2 Architectural Light Theme Compatibility Layer
+   Ensures all admin subpages inherit clean Swiss light-surface aesthetics
+   ========================================================================== */
+.admin-v2-shell {
+  background-color: #F6F5F1;
+  color: #16181A;
+}
+
+.admin-v2-shell .glass-panel {
+  background-color: #FFFFFF !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  border: 1px solid #DDDAD2 !important;
+  border-radius: 4px !important;
+  box-shadow: 0 1px 2px rgba(22, 24, 26, 0.03) !important;
+}
+
+.admin-v2-shell .glow-accent {
+  box-shadow: none !important;
+}
+
+.admin-v2-shell .bg-\[\#070d1e\],
+.admin-v2-shell .bg-\[\#0b132b\],
+.admin-v2-shell .bg-\[\#0f172a\],
+.admin-v2-shell [class*="from-slate-900"],
+.admin-v2-shell [class*="from-slate-800"] {
+  background-color: #FFFFFF !important;
+  background-image: none !important;
+}
+
+.admin-v2-shell .bg-slate-950,
+.admin-v2-shell .bg-slate-950\/60,
+.admin-v2-shell .bg-slate-950\/80,
+.admin-v2-shell .bg-slate-900,
+.admin-v2-shell .bg-slate-900\/90,
+.admin-v2-shell .bg-slate-900\/80,
+.admin-v2-shell .bg-slate-900\/60,
+.admin-v2-shell .bg-slate-900\/40 {
+  background-color: #F6F5F1 !important;
+}
+
+.admin-v2-shell .bg-slate-800,
+.admin-v2-shell .bg-slate-800\/80,
+.admin-v2-shell .bg-slate-800\/60,
+.admin-v2-shell .bg-slate-800\/40 {
+  background-color: #ECEAE4 !important;
+  color: #16181A !important;
+}
+
+.admin-v2-shell .hover\:bg-slate-800:hover,
+.admin-v2-shell .hover\:bg-slate-800\/60:hover,
+.admin-v2-shell .hover\:bg-slate-800\/40:hover,
+.admin-v2-shell .hover\:bg-slate-700:hover {
+  background-color: #E3E0D8 !important;
+}
+
+.admin-v2-shell .border-slate-800,
+.admin-v2-shell .border-slate-800\/80,
+.admin-v2-shell .border-slate-700,
+.admin-v2-shell .border-slate-700\/80,
+.admin-v2-shell .border-slate-700\/60,
+.admin-v2-shell .divide-slate-800 > :not([hidden]) ~ :not([hidden]),
+.admin-v2-shell .divide-slate-800\/80 > :not([hidden]) ~ :not([hidden]) {
+  border-color: #DDDAD2 !important;
+}
+
+.admin-v2-shell .text-white:not(.keep-white):not(.bg-terracotta):not(.bg-brand-accent):not(.bg-red-600):not(.bg-emerald-600):not(.bg-ink) {
+  color: #16181A !important;
+}
+
+.admin-v2-shell .text-slate-100,
+.admin-v2-shell .text-slate-200,
+.admin-v2-shell .text-slate-300 {
+  color: #2D3136 !important;
+}
+
+.admin-v2-shell .text-slate-400,
+.admin-v2-shell .text-slate-500 {
+  color: #525860 !important;
+}
+
+.admin-v2-shell .text-brand-teal {
+  color: #C83E1B !important;
+}
+
+.admin-v2-shell input:not([type="checkbox"]):not([type="radio"]),
+.admin-v2-shell textarea,
+.admin-v2-shell select {
+  background-color: #FFFFFF !important;
+  border-color: #D2CEC4 !important;
+  color: #16181A !important;
+  border-radius: 4px !important;
+}
+
+.admin-v2-shell input:focus,
+.admin-v2-shell textarea:focus,
+.admin-v2-shell select:focus {
+  border-color: #C83E1B !important;
+  outline: none !important;
+  box-shadow: 0 0 0 2px rgba(200, 62, 27, 0.12) !important;
+}
+
+.admin-v2-shell [class*="bg-brand-accent"],
+.admin-v2-shell [class*="bg-brand-accent"] *,
+.admin-v2-shell [class*="bg-terracotta"],
+.admin-v2-shell [class*="bg-terracotta"] *,
+.admin-v2-shell [class*="from-brand-accent"],
+.admin-v2-shell [class*="from-brand-accent"] *,
+.admin-v2-shell .bg-ink,
+.admin-v2-shell .bg-ink * {
+  color: #FFFFFF !important;
+}
+
+.admin-v2-shell [class*="from-brand-accent"] {
+  background-image: none !important;
+  background-color: #C83E1B !important;
+}
+.admin-v2-shell [class*="from-brand-accent"]:hover {
+  background-color: #A33013 !important;
+}
+
+.admin-v2-shell .bg-red-950\/40 {
+  background-color: #FEF2F2 !important;
+  border-color: #FECACA !important;
+  color: #B91C1C !important;
+}
+.admin-v2-shell .bg-emerald-950\/40,
+.admin-v2-shell .bg-emerald-500\/20 {
+  background-color: #ECFDF5 !important;
+  color: #157F5E !important;
+}
+.admin-v2-shell .bg-amber-950\/40,
+.admin-v2-shell .bg-amber-500\/20 {
+  background-color: #FFFBEB !important;
+  color: #B45309 !important;
+}
+.admin-v2-shell .text-emerald-400,
+.admin-v2-shell .text-emerald-300 {
+  color: #157F5E !important;
+}
+.admin-v2-shell .text-amber-400,
+.admin-v2-shell .text-amber-300 {
+  color: #B45309 !important;
+}
+.admin-v2-shell .text-red-400,
+.admin-v2-shell .text-red-300 {
+  color: #B91C1C !important;
 }

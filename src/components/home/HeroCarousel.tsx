@@ -1,29 +1,19 @@
 'use client';
 
-import React, { useState, useEffect, useRef, useCallback } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import Link from 'next/link';
 import {
-  ShieldCheck,
-  Send,
-  FileText,
-  CheckCircle2,
+  ArrowRight,
   ChevronLeft,
   ChevronRight,
-  Pause,
-  Play,
-  ArrowRight
+  Video,
+  Factory,
+  FlaskConical,
+  ShieldCheck,
+  Ship,
 } from 'lucide-react';
 import LazyImage from '@/components/ui/LazyImage';
-import dynamic from 'next/dynamic';
-
-const ThermalShieldCanvas = dynamic(() => import('@/components/3d/ThermalShieldCanvas'), {
-  ssr: false,
-  loading: () => (
-    <div className="w-full h-full min-h-[380px] flex items-center justify-center text-xs text-slate-500 animate-pulse font-mono">
-      Initializing 3D Matrix...
-    </div>
-  ),
-});
+import InquiryModal from '@/components/InquiryModal';
 
 export interface BannerItem {
   id?: string;
@@ -43,19 +33,20 @@ interface HeroCarouselProps {
 
 export default function HeroCarousel({ banners }: HeroCarouselProps) {
   const defaultBanner: BannerItem = {
-    title: 'High-Performance Glass Wool & Flexible Rubber Foam Insulation Solutions',
+    title: 'Factory-Direct Thermal & Acoustic Insulation Built to European & ASTM Standards',
     subtitle:
-      'Engineered thermal insulation & acoustic absorption for building interior/exterior walls, HVAC air conditioning ducts, and soundproofing panels. Class A1 / Class 0 Fireproof, ISO9001 & CE Certified.',
+      'Engineered Euroclass A1 glass wool, BS 476 Class 0 closed-cell elastomeric rubber foam, high-NRC acoustic panels, and 3D-tailored removable valve jackets for global commercial and industrial projects.',
     link: '/products',
-    buttonText: 'Explore Product Catalog',
-    imageUrl: 'https://images.unsplash.com/photo-1581091226825-a6a2a5aee158?auto=format&fit=crop&w=1920&q=85',
+    buttonText: 'Explore Material Systems',
+    imageUrl:
+      '/api/media/view?key=uploads%2F2026%2F08%2F1787042349292-armortherm-high-tech-manufacturing-facility.jpg',
   };
 
   const slideList = banners && banners.length > 0 ? banners : [defaultBanner];
   const [currentIndex, setCurrentIndex] = useState(0);
   const [isPaused, setIsPaused] = useState(false);
-  const [touchStart, setTouchStart] = useState<number | null>(null);
-  const [touchEnd, setTouchEnd] = useState<number | null>(null);
+  const [modalOpen, setModalOpen] = useState(false);
+  const [modalMode, setModalMode] = useState<'quote' | 'sample' | 'tour'>('quote');
 
   const nextSlide = useCallback(() => {
     setCurrentIndex((prev) => (prev + 1) % slideList.length);
@@ -65,208 +56,212 @@ export default function HeroCarousel({ banners }: HeroCarouselProps) {
     setCurrentIndex((prev) => (prev - 1 + slideList.length) % slideList.length);
   }, [slideList.length]);
 
-  const goToSlide = (index: number) => {
-    setCurrentIndex(index);
-  };
-
-  // Auto-play timer
   useEffect(() => {
     if (slideList.length <= 1 || isPaused) return;
-
-    const timer = setInterval(() => {
-      nextSlide();
-    }, 6000);
-
+    const timer = setInterval(nextSlide, 7000);
     return () => clearInterval(timer);
-  }, [slideList.length, isPaused, nextSlide, currentIndex]);
-
-  // Touch swipe support for mobile
-  const minSwipeDistance = 50;
-  const onTouchStart = (e: React.TouchEvent) => {
-    setTouchEnd(null);
-    setTouchStart(e.targetTouches[0].clientX);
-  };
-
-  const onTouchMove = (e: React.TouchEvent) => {
-    setTouchEnd(e.targetTouches[0].clientX);
-  };
-
-  const onTouchEnd = () => {
-    if (!touchStart || !touchEnd) return;
-    const distance = touchStart - touchEnd;
-    const isLeftSwipe = distance > minSwipeDistance;
-    const isRightSwipe = distance < -minSwipeDistance;
-    if (isLeftSwipe) nextSlide();
-    if (isRightSwipe) prevSlide();
-  };
+  }, [slideList.length, isPaused, nextSlide]);
 
   const currentBanner = slideList[currentIndex] || slideList[0];
 
+  const openModal = (mode: 'quote' | 'sample' | 'tour') => {
+    setModalMode(mode);
+    setModalOpen(true);
+  };
+
+  const proofPillars = [
+    {
+      icon: Factory,
+      title: 'Direct Automated Production Lines',
+      sub: 'Glass Wool Spinning & Foam Extrusion',
+    },
+    {
+      icon: FlaskConical,
+      title: 'In-House Fire & Lambda Lab',
+      sub: 'ASTM C518 · EN 13501-1 Batch Testing',
+    },
+    {
+      icon: ShieldCheck,
+      title: 'Third-Party QC Ready',
+      sub: 'SGS / Intertek / BV Pre-Shipment Welcome',
+    },
+    {
+      icon: Ship,
+      title: 'Vacuum-Compressed 40HQ Export',
+      sub: 'Up to 50% Ocean Freight Volume Savings',
+    },
+  ];
+
   return (
-    <section
-      className="relative min-h-[640px] lg:min-h-[720px] flex items-center justify-center overflow-hidden bg-[#070d1e]"
-      onMouseEnter={() => setIsPaused(true)}
-      onMouseLeave={() => setIsPaused(false)}
-      onTouchStart={onTouchStart}
-      onTouchMove={onTouchMove}
-      onTouchEnd={onTouchEnd}
-    >
-      {/* Background Images with Cross-Fade */}
-      {slideList.map((banner, index) => {
-        const isActive = index === currentIndex;
-        return (
-          <div
-            key={banner.id || index}
-            className={`absolute inset-0 z-0 transition-opacity duration-1000 ease-in-out ${
-              isActive ? 'opacity-100' : 'opacity-0 pointer-events-none'
-            }`}
-          >
-            <LazyImage
-              src={banner.imageUrl}
-              alt={banner.title}
-              fill
-              priority={index === 0}
-              className="object-cover opacity-25 filter brightness-90 contrast-125 scale-105 transition-transform duration-10000 ease-out"
-            />
-            {/* Multi-layered cinematic gradients */}
-            <div className="absolute inset-0 bg-gradient-to-t from-[#070d1e] via-[#070d1e]/80 to-transparent" />
-            <div className="absolute inset-0 bg-gradient-to-r from-[#070d1e] via-[#070d1e]/60 to-transparent" />
-          </div>
-        );
-      })}
+    <>
+      <section
+        className="bg-surface border-b border-rule bg-arch-grid"
+        onMouseEnter={() => setIsPaused(true)}
+        onMouseLeave={() => setIsPaused(false)}
+      >
+        <div className="max-w-[1360px] mx-auto px-4 sm:px-6 lg:px-8 py-12 lg:py-16">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12 items-center">
+            {/* Left 7 Columns: Editorial Authority & Direct Factory CTAs */}
+            <div className="lg:col-span-7 space-y-7">
+              <div className="inline-flex items-center gap-2 px-3 py-1.5 bg-terracotta-wash border border-terracotta-border rounded font-mono text-[11px] uppercase tracking-wider font-semibold text-terracotta">
+                <span>DIRECT MANUFACTURER · EN 13501-1 A1 · BS 476 CLASS 0 · ISO 9001</span>
+              </div>
 
-      {/* Main Container Content */}
-      <div className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-16 lg:py-24 space-y-10 w-full">
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-center">
-          {/* Left Content Column */}
-          <div className="lg:col-span-7 text-left space-y-6">
-            {/* Trust Pill */}
-            <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-brand-500/20 border border-brand-500/40 text-brand-teal text-xs font-semibold backdrop-blur-md">
-              <ShieldCheck className="w-4 h-4 text-brand-teal flex-shrink-0" />
-              <span>All-Season Climate Shield • Winter Warmth & Summer Heat Repel • Up to 45% HVAC Savings</span>
-            </div>
-
-            {/* Dynamic Hero Heading with Keyframe Transition */}
-            <div key={`content-${currentIndex}`} className="space-y-4 animate-in fade-in slide-in-from-left-4 duration-500">
-              <h1 className="text-3xl sm:text-4xl lg:text-5xl font-black text-white tracking-tight leading-tight min-h-[70px] sm:min-h-[90px]">
+              <h1 className="font-display text-3xl sm:text-5xl lg:text-[52px] font-bold text-ink tracking-tight leading-[1.08]">
                 {currentBanner.title}
               </h1>
 
-              {/* Dynamic Subtitle */}
-              <p className="text-sm sm:text-base lg:text-lg text-slate-300 font-normal leading-relaxed max-w-2xl min-h-[50px]">
+              <p className="text-base text-graphite leading-relaxed max-w-2xl">
                 {currentBanner.subtitle || defaultBanner.subtitle}
               </p>
 
-              {/* CTA Buttons */}
-              <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-4 pt-2">
-                <Link
-                  href={currentBanner.link || '/products'}
-                  className="inline-flex items-center justify-center px-8 py-3.5 text-sm font-bold text-white transition-all bg-gradient-to-r from-brand-accent to-orange-600 rounded-xl shadow-xl shadow-orange-500/25 hover:from-orange-500 hover:to-orange-700 active:scale-95 glow-accent"
+              {/* Primary + High-Trust Video Factory Tour CTA */}
+              <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 pt-1">
+                <button
+                  type="button"
+                  onClick={() => openModal('quote')}
+                  className="px-6 py-3.5 bg-terracotta hover:bg-terracotta-hover text-white font-semibold text-sm rounded transition inline-flex items-center justify-center gap-2"
                 >
-                  <Send className="w-4 h-4 mr-2" />
-                  {currentBanner.buttonText || 'Request Factory Quotation'}
-                </Link>
-                <Link
-                  href="/news"
-                  className="inline-flex items-center justify-center px-6 py-3.5 text-sm font-semibold text-slate-200 bg-slate-800/80 hover:bg-slate-800 hover:text-white rounded-xl border border-slate-700 backdrop-blur-md transition"
+                  <span>Request Factory Quote & Sample</span>
+                  <ArrowRight className="w-4 h-4" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => openModal('tour')}
+                  className="px-6 py-3.5 bg-surface hover:bg-stonebg text-ink border border-ink font-semibold text-sm rounded transition inline-flex items-center justify-center gap-2"
                 >
-                  <FileText className="w-4 h-4 mr-2 text-brand-teal" />
-                  Technical Whitepapers
-                </Link>
+                  <Video className="w-4 h-4 text-terracotta" />
+                  <span>Book Live Video Factory Tour</span>
+                </button>
+                {currentBanner.link && (
+                  <Link
+                    href={currentBanner.link}
+                    className="px-4 py-3.5 text-sm font-semibold text-graphite hover:text-terracotta transition inline-flex items-center justify-center gap-1"
+                  >
+                    <span>{currentBanner.buttonText || 'Catalog'}</span>
+                    <ArrowRight className="w-3.5 h-3.5" />
+                  </Link>
+                )}
+              </div>
+
+              {/* Structured 3-Column Technical Specification Strip */}
+              <div className="grid grid-cols-3 border-t border-rule pt-6 gap-4 sm:gap-6">
+                <div className="space-y-1">
+                  <div className="font-mono text-[10px] uppercase tracking-wider text-graphite">
+                    Thermal Conductivity (λ)
+                  </div>
+                  <div className="font-mono text-lg sm:text-xl font-bold text-ink tabular-nums">
+                    0.032 <span className="text-xs font-normal text-graphite">W/m·K</span>
+                  </div>
+                </div>
+                <div className="space-y-1 border-l border-rule pl-4 sm:pl-6">
+                  <div className="font-mono text-[10px] uppercase tracking-wider text-graphite">
+                    Fire Classification
+                  </div>
+                  <div className="font-mono text-lg sm:text-xl font-bold text-ink">
+                    Class A1 <span className="text-xs font-normal text-graphite">/ Class 0</span>
+                  </div>
+                </div>
+                <div className="space-y-1 border-l border-rule pl-4 sm:pl-6">
+                  <div className="font-mono text-[10px] uppercase tracking-wider text-graphite">
+                    Acoustic Absorption
+                  </div>
+                  <div className="font-mono text-lg sm:text-xl font-bold text-ink tabular-nums">
+                    NRC 0.95<span className="text-xs font-normal text-graphite">+</span>
+                  </div>
+                </div>
               </div>
             </div>
 
-            {/* Verified Badges */}
-            <div className="flex flex-wrap items-center gap-4 pt-2 text-xs text-slate-400">
-              <span className="flex items-center gap-1.5">
-                <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" />
-                <span>ASTM C518 & ISO 12241 Certified</span>
-              </span>
-              <span className="flex items-center gap-1.5">
-                <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" />
-                <span>Class A1 / Class 0 Fireproof</span>
-              </span>
-              <span className="flex items-center gap-1.5">
-                <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" />
-                <span>Eco Zero-ODP / Low Carbon</span>
-              </span>
-            </div>
-          </div>
+            {/* Right 5 Columns: Clean Unobstructed Architectural Visual + External Caption Bar */}
+            <div className="lg:col-span-5">
+              <div className="bg-surface border border-rule rounded overflow-hidden shadow-hairline">
+                <div className="relative aspect-[4/3] w-full bg-wash overflow-hidden">
+                  {slideList.map((banner, idx) => (
+                    <div
+                      key={banner.id || idx}
+                      className={`absolute inset-0 transition-opacity duration-500 ${
+                        idx === currentIndex ? 'opacity-100 z-10' : 'opacity-0 z-0 pointer-events-none'
+                      }`}
+                    >
+                      <LazyImage
+                        src={banner.imageUrl || defaultBanner.imageUrl}
+                        alt={banner.title}
+                        fill
+                        priority={idx === 0}
+                        sizes="(max-width: 1024px) 100vw, 42vw"
+                        className="object-cover"
+                      />
+                    </div>
+                  ))}
+                </div>
 
-          {/* Right Column: 3D Interactive WebGL Thermal Shield */}
-          <div className="hidden lg:flex lg:col-span-5 relative items-center justify-center w-full min-h-[480px] xl:min-h-[540px]">
-            <ThermalShieldCanvas />
+                {/* External Metadata Caption & Carousel Controls (Never Overlapping Image) */}
+                <div className="px-4 py-3 bg-surface border-t border-rule flex items-center justify-between gap-3">
+                  <div className="min-w-0">
+                    <div className="font-mono text-[10px] uppercase tracking-wider text-terracotta font-semibold">
+                      ARMORTHERM PRODUCTION SPEC · {String(currentIndex + 1).padStart(2, '0')} /{' '}
+                      {String(slideList.length).padStart(2, '0')}
+                    </div>
+                    <div className="text-xs font-medium text-ink truncate mt-0.5">
+                      {currentBanner.title}
+                    </div>
+                  </div>
+
+                  {slideList.length > 1 && (
+                    <div className="flex items-center gap-1 flex-shrink-0">
+                      <button
+                        type="button"
+                        onClick={prevSlide}
+                        className="p-1.5 border border-rule hover:border-ink rounded text-ink transition"
+                        aria-label="Previous slide"
+                      >
+                        <ChevronLeft className="w-3.5 h-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={nextSlide}
+                        className="p-1.5 border border-rule hover:border-ink rounded text-ink transition"
+                        aria-label="Next slide"
+                      >
+                        <ChevronRight className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  )}
+                </div>
+              </div>
+            </div>
           </div>
         </div>
 
-        {/* Carousel Navigation & Indicators (when multiple banners exist) */}
-        {slideList.length > 1 && (
-          <div className="flex items-center justify-between pt-2">
-            {/* Dots / Progress Bars */}
-            <div className="flex items-center gap-2">
-              {slideList.map((_, idx) => {
-                const isCurrent = idx === currentIndex;
+        {/* 4-Column Deep Charcoal Factory Authority Proof Ribbon */}
+        <div className="bg-ink text-white border-t border-stone-800">
+          <div className="max-w-[1360px] mx-auto px-4 sm:px-6 lg:px-8">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x divide-stone-800">
+              {proofPillars.map((pillar) => {
+                const Icon = pillar.icon;
                 return (
-                  <button
-                    key={idx}
-                    type="button"
-                    onClick={() => goToSlide(idx)}
-                    className={`h-2 rounded-full transition-all duration-300 ${
-                      isCurrent
-                        ? 'w-8 bg-gradient-to-r from-brand-accent to-orange-500 shadow-md shadow-orange-500/50'
-                        : 'w-2 bg-slate-700 hover:bg-slate-500'
-                    }`}
-                    aria-label={`Go to slide ${idx + 1}`}
-                  />
+                  <div key={pillar.title} className="py-5 px-4 first:pl-0 flex items-start gap-3.5">
+                    <Icon className="w-5 h-5 text-terracotta flex-shrink-0 mt-0.5" />
+                    <div>
+                      <div className="font-display text-xs font-bold uppercase tracking-wide text-white">
+                        {pillar.title}
+                      </div>
+                      <div className="text-xs text-stone-400 mt-0.5 font-mono">{pillar.sub}</div>
+                    </div>
+                  </div>
                 );
               })}
-              <span className="text-[11px] font-mono text-slate-400 ml-2">
-                0{currentIndex + 1} / 0{slideList.length}
-              </span>
             </div>
-
-            {/* Arrow Controls */}
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={prevSlide}
-                className="p-2 rounded-xl bg-slate-900/80 border border-slate-700 text-slate-300 hover:text-white hover:border-brand-teal transition active:scale-95 shadow-lg"
-                aria-label="Previous Slide"
-              >
-                <ChevronLeft className="w-4 h-4" />
-              </button>
-              <button
-                type="button"
-                onClick={nextSlide}
-                className="p-2 rounded-xl bg-slate-900/80 border border-slate-700 text-slate-300 hover:text-white hover:border-brand-accent transition active:scale-95 shadow-lg"
-                aria-label="Next Slide"
-              >
-                <ChevronRight className="w-4 h-4" />
-              </button>
-            </div>
-          </div>
-        )}
-
-        {/* Key Metric Counters */}
-        <div className="grid grid-cols-2 md:grid-cols-4 gap-4 pt-6 border-t border-slate-800/80">
-          <div className="p-4 rounded-2xl glass-panel text-center">
-            <div className="text-3xl font-black text-brand-accent">45%+</div>
-            <div className="text-xs text-slate-400 mt-1 uppercase font-medium">HVAC Energy Conserved</div>
-          </div>
-          <div className="p-4 rounded-2xl glass-panel text-center">
-            <div className="text-3xl font-black text-brand-teal">Class A1</div>
-            <div className="text-xs text-slate-400 mt-1 uppercase font-medium">Non-Combustible Fireproof</div>
-          </div>
-          <div className="p-4 rounded-2xl glass-panel text-center">
-            <div className="text-3xl font-black text-amber-400">0.031</div>
-            <div className="text-xs text-slate-400 mt-1 uppercase font-medium">W/(m·K) Thermal Lambda</div>
-          </div>
-          <div className="p-4 rounded-2xl glass-panel text-center">
-            <div className="text-3xl font-black text-emerald-400">Zero ODP</div>
-            <div className="text-xs text-slate-400 mt-1 uppercase font-medium">Eco Low Carbon Footprint</div>
           </div>
         </div>
-      </div>
-    </section>
+      </section>
+
+      <InquiryModal
+        isOpen={modalOpen}
+        onClose={() => setModalOpen(false)}
+        initialMode={modalMode}
+      />
+    </>
   );
 }

@@ -193,45 +193,44 @@ export default function AdminAiSeoPage() {
   return (
     <div className="space-y-10">
       {/* Top Banner */}
-      <div className="glass-panel rounded-3xl p-8 border border-slate-700/80 bg-gradient-to-r from-slate-900 via-[#1c2541] to-slate-900 flex flex-col md:flex-row md:items-center justify-between gap-6">
-        <div className="space-y-2">
-          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-brand-500/20 text-brand-teal text-xs font-semibold">
-            <Sparkles className="w-3.5 h-3.5 text-brand-accent" />
-            Autonomous Google SEO & GEO Generative Engine
+      <div className="glass-panel p-6 sm:p-8 flex flex-col md:flex-row md:items-center justify-between gap-6">
+        <div className="space-y-1.5">
+          <div className="font-mono text-[11px] uppercase tracking-widest text-terracotta font-semibold">
+            GOOGLE SEO & GEO AUTONOMOUS CONTENT ENGINE
           </div>
-          <h1 className="text-2xl sm:text-3xl font-extrabold text-white tracking-tight">
-            AI SEO & GEO Content Automation Matrix
+          <h1 className="font-display text-2xl sm:text-3xl font-bold text-ink tracking-tight">
+            AI SEO / GEO 自动化发文矩阵
           </h1>
-          <p className="text-xs sm:text-sm text-slate-300 max-w-2xl leading-relaxed">
-            Generate high-authority technical whitepapers, case analyses, and FAQ rich-snippets formatted to rank on Google Search and be quoted by Perplexity, ChatGPT Search, and Gemini.
+          <p className="text-xs sm:text-sm text-graphite max-w-2xl leading-relaxed">
+            自动生成包含结构化参数表与 FAQPage Schema 的专业工程白皮书，同步适配 Google 搜索排名及 ChatGPT / Perplexity / Gemini AI 引用。
           </p>
         </div>
 
         <button
           onClick={() => setShowNewTaskModal(true)}
-          className="inline-flex items-center justify-center px-5 py-3 bg-gradient-to-r from-brand-accent to-orange-600 hover:from-orange-500 hover:to-orange-700 text-white text-xs font-bold rounded-xl shadow-lg shadow-orange-500/25 transition active:scale-95 whitespace-nowrap glow-accent"
+          className="inline-flex items-center justify-center px-5 py-3 bg-terracotta hover:bg-terracotta-hover text-white text-xs font-semibold rounded transition whitespace-nowrap"
         >
-          <Plus className="w-4 h-4 mr-2" />
-          Create Scheduled AI Task
+          <Plus className="w-4 h-4 mr-1.5" />
+          新建定时自动发文任务
         </button>
       </div>
 
       {/* Section 1: Instant AI Article Generator */}
-      <div className="glass-panel rounded-2xl p-6 sm:p-8 border border-slate-800 space-y-6">
-        <div className="flex items-center justify-between border-b border-slate-800 pb-4">
+      <div className="glass-panel p-6 sm:p-8 space-y-6">
+        <div className="flex items-center justify-between border-b border-rule pb-4">
           <div>
-            <h2 className="text-lg font-bold text-white flex items-center gap-2">
-              <Sparkles className="w-5 h-5 text-brand-accent" />
-              Instant AI Article Generator & Direct Publisher
+            <h2 className="font-display text-base font-bold text-ink flex items-center gap-2">
+              <Sparkles className="w-4 h-4 text-terracotta" />
+              即时 AI 白皮书生成器与一键发布
             </h2>
-            <p className="text-xs text-slate-400 mt-0.5">
-              Enter target thermal topics to generate complete SEO/GEO articles with FAQPage schema.
+            <p className="text-xs text-graphite mt-0.5">
+              输入目标保温主题与关键词，自动生成 1200+ 词外贸专业技术文章及 FAQ 结构化问答。
             </p>
           </div>
         </div>
 
         {genError && (
-          <div className="p-3 bg-red-950/40 border border-red-800/50 rounded-xl text-red-300 text-xs flex items-center gap-2">
+          <div className="p-3 bg-red-50 border border-red-200 rounded text-red-700 text-xs flex items-center gap-2">
             <AlertCircle className="w-4 h-4 flex-shrink-0" />
             <span>{genError}</span>
           </div>
@@ -239,62 +238,62 @@ export default function AdminAiSeoPage() {
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           <div>
-            <label className="block text-xs font-semibold text-slate-300 mb-1.5">
-              Target Topic / Subject <span className="text-brand-accent">*</span>
+            <label className="block text-xs font-semibold text-ink mb-1.5">
+              目标文章主题 (英文外贸主题) <span className="text-terracotta">*</span>
             </label>
             <input
               type="text"
               value={genTopic}
               onChange={(e) => setGenTopic(e.target.value)}
-              placeholder="e.g. Energy Conservation on Steam Valves Using Aerogel Blankets"
-              className="w-full bg-slate-950/80 border border-slate-700 rounded-xl px-4 py-2.5 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-brand-accent transition"
+              placeholder="例如：Energy Conservation on Steam Valves Using Removable Jackets"
+              className="w-full px-3.5 py-2.5 text-xs"
             />
           </div>
 
           <div>
-            <label className="block text-xs font-semibold text-slate-300 mb-1.5">
-              Keywords to naturally inject (comma-separated)
+            <label className="block text-xs font-semibold text-ink mb-1.5">
+              核心长尾关键词（英文逗号分隔）
             </label>
             <input
               type="text"
               value={genKeywords}
               onChange={(e) => setGenKeywords(e.target.value)}
-              placeholder="e.g. steam valve insulation jacket, aerogel thermal conductivity, ASTM C1129, ROI payback"
-              className="w-full bg-slate-950/80 border border-slate-700 rounded-xl px-4 py-2.5 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-brand-accent transition"
+              placeholder="例如：Class A1 glass wool, ASTM C518, BS 476 Class 0 rubber foam"
+              className="w-full px-3.5 py-2.5 text-xs"
             />
           </div>
 
           <div>
-            <label className="block text-xs font-semibold text-slate-300 mb-1.5">
-              Target Category
+            <label className="block text-xs font-semibold text-ink mb-1.5">
+              文章所属专栏
             </label>
             <select
               value={genCategory}
               onChange={(e) => setGenCategory(e.target.value)}
-              className="w-full bg-slate-950/80 border border-slate-700 rounded-xl px-4 py-2.5 text-xs text-white focus:outline-none focus:border-brand-accent"
+              className="w-full px-3.5 py-2.5 text-xs"
             >
-              <option value="Technical Guide">Technical Guide</option>
-              <option value="Case Studies">Case Studies</option>
-              <option value="Industry Insights">Industry Insights</option>
-              <option value="Standards & Testing">Standards & Testing</option>
+              <option value="Technical Guide">技术指南 (Technical Guide)</option>
+              <option value="Case Studies">工程案例 (Case Studies)</option>
+              <option value="Industry Insights">行业洞察 (Industry Insights)</option>
+              <option value="Standards & Testing">标准与检测 (Standards & Testing)</option>
             </select>
           </div>
 
           <div>
-            <label className="block text-xs font-semibold text-slate-300 mb-1.5">
-              Target Language
+            <label className="block text-xs font-semibold text-ink mb-1.5">
+              生成语言（前台外贸展示语言）
             </label>
             <select
               value={genLanguage}
               onChange={(e) => setGenLanguage(e.target.value)}
-              className="w-full bg-slate-950/80 border border-slate-700 rounded-xl px-4 py-2.5 text-xs text-white focus:outline-none focus:border-brand-accent"
+              className="w-full px-3.5 py-2.5 text-xs"
             >
-              <option value="English">English</option>
-              <option value="Spanish">Spanish (Español)</option>
-              <option value="German">German (Deutsch)</option>
-              <option value="French">French (Français)</option>
-              <option value="Russian">Russian (Русский)</option>
-              <option value="Arabic">Arabic (العربية)</option>
+              <option value="English">英语 (English)</option>
+              <option value="Spanish">西班牙语 (Español)</option>
+              <option value="German">德语 (Deutsch)</option>
+              <option value="French">法语 (Français)</option>
+              <option value="Russian">俄语 (Русский)</option>
+              <option value="Arabic">阿拉伯语 (العربية)</option>
             </select>
           </div>
         </div>
@@ -303,52 +302,52 @@ export default function AdminAiSeoPage() {
           <button
             onClick={() => handleInstantGenerate(true)}
             disabled={generating || !genTopic}
-            className="px-6 py-3 bg-gradient-to-r from-brand-accent to-orange-600 hover:from-orange-500 hover:to-orange-700 text-white rounded-xl text-xs font-bold transition shadow-lg shadow-orange-500/25 active:scale-95 disabled:opacity-50 flex items-center gap-2 glow-accent"
+            className="px-5 py-2.5 bg-terracotta hover:bg-terracotta-hover text-white rounded text-xs font-semibold transition disabled:opacity-50 flex items-center gap-2"
           >
             <Sparkles className="w-4 h-4" />
-            {generating ? 'Generating 1200+ Word Guide...' : 'Generate & Publish to Website Immediately'}
+            {generating ? '正在生成 1200+ 词工程白皮书...' : '立即生成并发布至官网'}
           </button>
 
           <button
             onClick={() => handleInstantGenerate(false)}
             disabled={generating || !genTopic}
-            className="px-5 py-3 bg-slate-800 hover:bg-slate-700 text-slate-200 rounded-xl text-xs font-semibold transition border border-slate-700 disabled:opacity-50"
+            className="px-5 py-2.5 bg-surface hover:bg-wash text-ink rounded text-xs font-semibold transition border border-rule disabled:opacity-50"
           >
-            Generate Preview Only
+            仅生成预览（不发布）
           </button>
         </div>
 
         {/* Generated Preview Card */}
         {genResult && (
-          <div className="p-6 rounded-2xl bg-slate-950/90 border border-emerald-500/40 space-y-4 animate-in fade-in duration-300">
-            <div className="flex items-center gap-2 text-emerald-400 text-xs font-bold">
+          <div className="p-6 rounded bg-stonebg border border-emerald-200 space-y-4">
+            <div className="flex items-center gap-2 text-emerald-700 text-xs font-bold">
               <CheckCircle2 className="w-4 h-4" />
-              <span>Article Generated Successfully!</span>
+              <span>AI 技术白皮书生成成功！</span>
             </div>
 
             <div>
-              <h3 className="text-lg font-bold text-white">{genResult.title}</h3>
-              <p className="text-xs text-slate-400 mt-1 font-mono">Slug: /news/{genResult.slug}</p>
+              <h3 className="font-display text-lg font-bold text-ink">{genResult.title}</h3>
+              <p className="text-xs text-graphite mt-1 font-mono">路径: /news/{genResult.slug}</p>
             </div>
 
-            <div className="p-3 bg-slate-900 rounded-xl text-xs text-slate-300 italic border border-slate-800">
-              "{genResult.summary}"
+            <div className="p-3 bg-surface rounded text-xs text-graphite border border-rule">
+              {genResult.summary}
             </div>
 
-            <div className="text-xs text-slate-400 space-y-1">
-              <div><strong>Meta Title:</strong> {genResult.metaTitle}</div>
-              <div><strong>Meta Keywords:</strong> {genResult.metaKeywords}</div>
-              <div><strong>Meta Description:</strong> {genResult.metaDescription}</div>
-              <div><strong>FAQ Items Generated:</strong> {genResult.faqs?.length || 0} questions</div>
+            <div className="text-xs text-graphite space-y-1">
+              <div><strong className="text-ink">Meta Title：</strong> {genResult.metaTitle}</div>
+              <div><strong className="text-ink">Meta Keywords：</strong> {genResult.metaKeywords}</div>
+              <div><strong className="text-ink">Meta Description：</strong> {genResult.metaDescription}</div>
+              <div><strong className="text-ink">已生成 FAQ 问答对：</strong> {genResult.faqs?.length || 0} 条</div>
             </div>
 
             <div className="pt-2">
               <a
                 href={`/news/${genResult.slug}`}
                 target="_blank"
-                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-brand-500/20 text-brand-teal text-xs font-semibold hover:bg-brand-500/30 transition border border-brand-500/40"
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded bg-terracotta-wash text-terracotta text-xs font-semibold border border-terracotta-border"
               >
-                <span>Open & View Live Article Page</span>
+                <span>打开查看前台文章页面</span>
                 <span>→</span>
               </a>
             </div>
@@ -357,14 +356,14 @@ export default function AdminAiSeoPage() {
       </div>
 
       {/* Section 2: Scheduled AI SEO Tasks List */}
-      <div className="glass-panel rounded-2xl border border-slate-800 overflow-hidden">
-        <div className="p-6 border-b border-slate-800 flex items-center justify-between">
+      <div className="glass-panel overflow-hidden">
+        <div className="px-6 py-4 bg-wash border-b border-rule flex items-center justify-between">
           <div>
-            <h2 className="text-lg font-bold text-white tracking-tight">
-              Scheduled AI SEO Tasks & Automatic Dispatchers
+            <h2 className="font-display text-sm font-bold text-ink tracking-tight">
+              定时循环 AI SEO 任务列表
             </h2>
-            <p className="text-xs text-slate-400 mt-0.5">
-              Configured cron tasks that automatically publish fresh technical articles at set intervals.
+            <p className="text-xs text-graphite mt-0.5">
+              按设定周期自动生成并发布全新外贸技术白皮书，持续积累 Google 与 AI 搜索长尾词。
             </p>
           </div>
         </div>
@@ -372,48 +371,48 @@ export default function AdminAiSeoPage() {
         <div className="overflow-x-auto">
           <table className="w-full text-left border-collapse text-xs">
             <thead>
-              <tr className="border-b border-slate-800 bg-slate-950/60 text-slate-400">
-                <th className="py-3 px-4 font-semibold">Task Name</th>
-                <th className="py-3 px-4 font-semibold">Target Topic & Keywords</th>
-                <th className="py-3 px-4 font-semibold">Category / Lang</th>
-                <th className="py-3 px-4 font-semibold">Interval</th>
-                <th className="py-3 px-4 font-semibold">Articles Created</th>
-                <th className="py-3 px-4 font-semibold">Status</th>
-                <th className="py-3 px-4 font-semibold text-right">Actions</th>
+              <tr className="border-b border-rule bg-stonebg text-graphite">
+                <th className="py-3 px-4 font-semibold">任务名称</th>
+                <th className="py-3 px-4 font-semibold">主题与关键词</th>
+                <th className="py-3 px-4 font-semibold">专栏 / 语言</th>
+                <th className="py-3 px-4 font-semibold">执行周期</th>
+                <th className="py-3 px-4 font-semibold">累计产出</th>
+                <th className="py-3 px-4 font-semibold">状态</th>
+                <th className="py-3 px-4 font-semibold text-right">操作</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-800/60 text-slate-300">
+            <tbody className="divide-y divide-rule text-ink">
               {loading ? (
                 <tr>
-                  <td colSpan={7} className="py-8 text-center text-slate-500">
-                    Loading AI SEO tasks...
+                  <td colSpan={7} className="py-8 text-center text-graphite">
+                    正在加载定时任务列表...
                   </td>
                 </tr>
               ) : tasks.length === 0 ? (
                 <tr>
-                  <td colSpan={7} className="py-8 text-center text-slate-500">
-                    No scheduled AI SEO tasks yet. Create one above!
+                  <td colSpan={7} className="py-8 text-center text-graphite">
+                    暂无定时 AI SEO 任务，点击右上角「新建定时自动发文任务」即可创建。
                   </td>
                 </tr>
               ) : (
                 tasks.map((task) => (
-                  <tr key={task.id} className="hover:bg-slate-900/50 transition">
-                    <td className="py-3.5 px-4 font-bold text-white">
+                  <tr key={task.id} className="hover:bg-stonebg/60 transition">
+                    <td className="py-3.5 px-4 font-bold text-ink">
                       {task.name}
                     </td>
                     <td className="py-3.5 px-4 max-w-xs">
-                      <span className="block truncate text-white">{task.targetTopic}</span>
-                      <span className="text-[11px] text-slate-400 truncate block">{task.keywords}</span>
+                      <span className="block truncate text-ink">{task.targetTopic}</span>
+                      <span className="text-[11px] text-graphite truncate block">{task.keywords}</span>
                     </td>
                     <td className="py-3.5 px-4">
-                      <span className="text-brand-teal font-medium block">{task.category}</span>
-                      <span className="text-[10px] text-slate-500">{task.targetLanguage} ({task.model})</span>
+                      <span className="text-terracotta font-medium block">{task.category}</span>
+                      <span className="text-[10px] text-graphite font-mono">{task.targetLanguage} ({task.model})</span>
                     </td>
                     <td className="py-3.5 px-4 font-mono">
-                      Every {task.intervalHours}h
+                      每 {task.intervalHours} 小时
                     </td>
-                    <td className="py-3.5 px-4 font-mono font-bold text-brand-accent">
-                      {task.articlesGenerated} articles
+                    <td className="py-3.5 px-4 font-mono font-bold text-terracotta">
+                      {task.articlesGenerated} 篇
                     </td>
                     <td className="py-3.5 px-4">
                       <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${

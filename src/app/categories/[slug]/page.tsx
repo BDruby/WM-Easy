@@ -1,12 +1,11 @@
 import React from 'react';
 import { notFound } from 'next/navigation';
-import Image from 'next/image';
 import LazyImage from '@/components/ui/LazyImage';
 import Link from 'next/link';
 import prisma from '@/lib/prisma';
 import { getAllSettings } from '@/lib/settings';
 import { generateBreadcrumbSchema } from '@/lib/geo-schema';
-import { ChevronRight, Layers, CheckCircle2, Send } from 'lucide-react';
+import { ChevronRight, CheckCircle2 } from 'lucide-react';
 import { Metadata } from 'next';
 
 export const revalidate = 60;
@@ -53,95 +52,114 @@ export default async function CategoryPage({ params }: { params: { slug: string 
   );
 
   return (
-    <div className="py-10 space-y-12 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-      {/* Schema.org Breadcrumb JSON-LD */}
+    <div className="pb-24 space-y-10">
       <script
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: JSON.stringify(breadcrumbs) }}
       />
 
-      <nav className="flex items-center gap-2 text-xs text-slate-400">
-        <Link href="/" className="hover:text-white transition">Home</Link>
-        <ChevronRight className="w-3.5 h-3.5" />
-        <Link href="/products" className="hover:text-white transition">Products</Link>
-        <ChevronRight className="w-3.5 h-3.5" />
-        <span className="text-brand-teal font-medium">{category.name}</span>
-      </nav>
+      <section className="bg-surface border-b border-rule bg-arch-grid">
+        <div className="max-w-[1360px] mx-auto px-4 sm:px-6 lg:px-8 py-12 space-y-4">
+          <nav className="flex items-center gap-2 font-mono text-[11px] uppercase tracking-wider text-graphite">
+            <Link href="/" className="hover:text-terracotta transition">
+              Home
+            </Link>
+            <ChevronRight className="w-3.5 h-3.5" />
+            <Link href="/products" className="hover:text-terracotta transition">
+              Products
+            </Link>
+            <ChevronRight className="w-3.5 h-3.5" />
+            <span className="text-ink font-semibold">{category.name}</span>
+          </nav>
 
-      <div className="glass-panel rounded-3xl p-8 sm:p-12 border border-slate-700 bg-gradient-to-r from-slate-900 via-[#1c2541] to-slate-900 space-y-4">
-        <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-brand-500/20 text-brand-teal text-xs font-semibold">
-          <Layers className="w-3.5 h-3.5" />
-          Product Category Series
+          <div className="font-mono text-[11px] uppercase tracking-widest text-terracotta font-semibold">
+            MATERIAL SYSTEM SERIES · {category.products.length} ENGINEERED SKUS
+          </div>
+          <h1 className="font-display text-3xl sm:text-5xl font-bold text-ink tracking-tight">
+            {category.name}
+          </h1>
+          {category.description && (
+            <p className="text-sm sm:text-base text-graphite max-w-3xl leading-relaxed">
+              {category.description}
+            </p>
+          )}
         </div>
-        <h1 className="text-3xl sm:text-4xl font-extrabold text-white tracking-tight">
-          {category.name}
-        </h1>
-        {category.description && (
-          <p className="text-slate-300 text-sm max-w-2xl leading-relaxed">
-            {category.description}
-          </p>
-        )}
-      </div>
+      </section>
 
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
-        {category.products.map((product) => {
-          const features = product.features ? JSON.parse(product.features) : [];
-          return (
-            <div
-              key={product.id}
-              className="glass-panel rounded-2xl overflow-hidden border border-slate-700/60 hover:border-brand-accent/60 transition duration-300 flex flex-col justify-between group"
-            >
-              <div className="relative aspect-square w-full overflow-hidden bg-slate-950 flex items-center justify-center">
-                <LazyImage
-                  src={product.coverImage || '/images/products/glass-wool-blanket.svg'}
-                  alt={product.name}
-                  fill
-                  sizes="(max-width: 768px) 100vw, (max-width: 1200px) 50vw, 33vw"
-                  className="object-contain p-2 group-hover:scale-105 transition duration-500"
-                />
-              </div>
-
-              <div className="p-6 space-y-4 flex-1 flex flex-col justify-between">
-                <div className="space-y-2">
-                  <Link href={`/products/${product.slug}`}>
-                    <h3 className="text-lg font-bold text-white group-hover:text-brand-accent transition line-clamp-2">
-                      {product.name}
-                    </h3>
-                  </Link>
-                  <p className="text-xs text-slate-400 line-clamp-2 leading-relaxed">
-                    {product.summary}
-                  </p>
-
-                  {features.length > 0 && (
-                    <ul className="space-y-1.5 pt-2">
-                      {features.slice(0, 3).map((feat: string, i: number) => (
-                        <li key={i} className="text-xs text-slate-300 flex items-start gap-2">
-                          <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400 flex-shrink-0 mt-0.5" />
-                          <span className="line-clamp-1">{feat}</span>
-                        </li>
-                      ))}
-                    </ul>
-                  )}
-                </div>
-
-                <div className="pt-4 border-t border-slate-800 flex items-center justify-between gap-3">
+      <div className="max-w-[1360px] mx-auto px-4 sm:px-6 lg:px-8">
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+          {category.products.map((product) => {
+            let features: string[] = [];
+            try {
+              features = product.features ? JSON.parse(product.features) : [];
+            } catch {
+              features = [];
+            }
+            return (
+              <div
+                key={product.id}
+                className="bg-surface border border-rule hover:border-ink/40 rounded overflow-hidden flex flex-col justify-between transition group"
+              >
+                <div>
                   <Link
                     href={`/products/${product.slug}`}
-                    className="flex-1 text-center py-2.5 px-3 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-slate-200 transition"
+                    className="relative aspect-[4/3] w-full bg-stonebg border-b border-rule flex items-center justify-center overflow-hidden block"
+                  >
+                    <LazyImage
+                      src={product.coverImage || '/images/products/glass-wool-blanket.svg'}
+                      alt={product.name}
+                      fill
+                      sizes="(max-width: 768px) 100vw, (max-width: 1200px) 50vw, 33vw"
+                      className="object-contain p-4 group-hover:scale-[1.03] transition-transform duration-300"
+                    />
+                  </Link>
+
+                  <div className="p-6 space-y-3">
+                    {product.sku && (
+                      <div className="font-mono text-[10px] uppercase text-graphite">
+                        SKU: {product.sku}
+                      </div>
+                    )}
+                    <Link href={`/products/${product.slug}`} className="block">
+                      <h2 className="font-display text-lg font-bold text-ink group-hover:text-terracotta transition line-clamp-2 leading-snug">
+                        {product.name}
+                      </h2>
+                    </Link>
+                    <p className="text-xs text-graphite line-clamp-2 leading-relaxed">
+                      {product.summary}
+                    </p>
+
+                    {features.length > 0 && (
+                      <ul className="space-y-1.5 pt-2 border-t border-rule/80">
+                        {features.slice(0, 3).map((feat, i) => (
+                          <li key={i} className="text-xs text-ink flex items-start gap-2">
+                            <CheckCircle2 className="w-3.5 h-3.5 text-terracotta flex-shrink-0 mt-0.5" />
+                            <span className="line-clamp-1">{feat}</span>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </div>
+                </div>
+
+                <div className="px-6 py-4 bg-stonebg/50 border-t border-rule grid grid-cols-2 gap-2.5">
+                  <Link
+                    href={`/products/${product.slug}`}
+                    className="text-center py-2 px-3 rounded bg-surface border border-rule hover:border-ink text-xs font-semibold text-ink transition"
                   >
                     View Specs
                   </Link>
                   <Link
                     href={`/products/${product.slug}?rfq=1`}
-                    className="flex-1 text-center py-2.5 px-3 rounded-xl bg-gradient-to-r from-brand-accent to-orange-600 hover:from-orange-500 hover:to-orange-700 text-xs font-semibold text-white transition shadow-md shadow-orange-500/20"
+                    className="text-center py-2 px-3 rounded bg-terracotta hover:bg-terracotta-hover text-xs font-semibold text-white transition"
                   >
                     Request RFQ
                   </Link>
                 </div>
               </div>
-            </div>
-          );
-        })}
+            );
+          })}
+        </div>
       </div>
     </div>
   );
