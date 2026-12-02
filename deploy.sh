@@ -20,6 +20,9 @@ NC='\033[0m' # No Color
 APP_NAME="armor-therm"
 APP_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PORT=3000
+FORCE_NPM_INSTALL=false
+SKIP_NPM_INSTALL=false
+SAFE_NODE_OPTIONS="${NODE_OPTIONS:-}"
 
 # Helper logger functions
 log_info() {
@@ -321,6 +324,196 @@ setup_ssl() {
     read -p "按回车键继续..."
 }
 
+# Cross-platform SHA-256 helper for dependency / schema change detection
+compute_file_hash() {
+    local target_file="$1"
+    if [ ! -f "$target_file" ]; then
+        echo ""
+        return 0
+    fi
+    if command -v sha256sum >/dev/null 2>&1; then
+        sha256sum "$target_file" | awk '{print $1}'
+    elif command -v shasum >/dev/null 2>&1; then
+        shasum -a 256 "$target_file" | awk '{print $1}'
+    else
+        cksum "$target_file" | awk '{print $1}'
+    fi
+}
+
+# Create or verify Swap file to prevent OOM freezes on 2GB-4GB VPS
+setup_swap_memory() {
+    local auto_mode="${1:-interactive}" # "interactive" or "auto"
+    local swap_size_gb="${2:-4}"
+
+    if [ ! -r /proc/meminfo ]; then
+        log_warn "非 Linux 环境，跳过 Swap 检查。"
+        return 0
+    fi
+
+    local swap_total_mb
+    swap_total_mb=$(awk '/^SwapTotal:/ {printf "%d", $2/1024}' /proc/meminfo 2>/dev/null || echo 0)
+
+    if [ "$swap_total_mb" -ge 1024 ]; then
+        log_success "Swap 虚拟内存已就绪: ${swap_total_mb}MB"
+        return 0
+    fi
+
+    if [ -f /swapfile ] && swapon --show 2>/dev/null | grep -q "/swapfile"; then
+        log_success "检测到 /swapfile 已启用。"
+        return 0
+    fi
+
+    # Check free root disk space (require at least swap_size_gb + 4GB headroom)
+    local free_disk_mb
+    free_disk_mb=$(df -Pm / 2>/dev/null | awk 'NR==2 {print $4}' || echo 0)
+    local required_disk_mb=$(( (swap_size_gb + 4) * 1024 ))
+    if [ "$free_disk_mb" -lt "$required_disk_mb" ]; then
+        if [ "$free_disk_mb" -ge 6144 ]; then
+            swap_size_gb=2
+        else
+            log_warn "磁盘剩余空间仅 ${free_disk_mb}MB，跳过自动创建 Swap，请手动清理磁盘后再配置。"
+            return 0
+        fi
+    fi
+
+    if [ "$auto_mode" = "interactive" ]; then
+        echo -e "${YELLOW}⚠️  检测到当前服务器 Swap 仅 ${swap_total_mb}MB，编译 Next.js 或装包极易内存打满导致 1Panel/SSH 假死！${NC}"
+        read -p "是否立即一键创建 ${swap_size_gb}G Swap 虚拟内存防死机? (Y/n): " CREATE_SWAP
+        if [[ "$CREATE_SWAP" =~ ^[Nn]$ ]]; then
+            log_warn "已跳过 Swap 创建，将继续使用限流编译模式。"
+            return 0
+        fi
+    else
+        log_warn "检测到低内存服务器且 Swap 不足 (${swap_total_mb}MB)，正在自动创建 ${swap_size_gb}G Swap 防止 OOM 死机..."
+    fi
+
+    local sudo_cmd=""
+    if [ "$EUID" -ne 0 ]; then
+        if sudo -n true 2>/dev/null || [ "$auto_mode" = "interactive" ]; then
+            sudo_cmd="sudo"
+        else
+            log_warn "当前非 root 且无免密 sudo，跳过自动创建 Swap。建议手动执行: sudo fallocate -l ${swap_size_gb}G /swapfile && sudo chmod 600 /swapfile && sudo mkswap /swapfile && sudo swapon /swapfile"
+            return 0
+        fi
+    fi
+
+    if $sudo_cmd fallocate -l "${swap_size_gb}G" /swapfile 2>/dev/null || $sudo_cmd dd if=/dev/zero of=/swapfile bs=1M count=$((swap_size_gb * 1024)) status=none; then
+        $sudo_cmd chmod 600 /swapfile
+        $sudo_cmd mkswap /swapfile >/dev/null
+        $sudo_cmd swapon /swapfile
+        if ! grep -q '^/swapfile ' /etc/fstab 2>/dev/null; then
+            echo '/swapfile none swap sw 0 0' | $sudo_cmd tee -a /etc/fstab >/dev/null
+        fi
+        $sudo_cmd sysctl -w vm.swappiness=20 >/dev/null 2>&1 || true
+        log_success "✅ ${swap_size_gb}G Swap 虚拟内存已启用并写入开机挂载！"
+    else
+        log_warn "创建 Swap 失败（可能是 OpenVZ/LXC 容器限制），已自动降级为低内存限流编译。"
+    fi
+}
+
+# Preflight memory check & safe Node.js heap limit calculation
+ensure_low_memory_guard() {
+    local run_mode="${1:-interactive}"
+    local mem_total_mb=4096
+    local mem_avail_mb=2048
+    local swap_total_mb=0
+
+    if [ -r /proc/meminfo ]; then
+        mem_total_mb=$(awk '/^MemTotal:/ {printf "%d", $2/1024}' /proc/meminfo 2>/dev/null || echo 4096)
+        mem_avail_mb=$(awk '/^MemAvailable:/ {printf "%d", $2/1024}' /proc/meminfo 2>/dev/null || echo 2048)
+        swap_total_mb=$(awk '/^SwapTotal:/ {printf "%d", $2/1024}' /proc/meminfo 2>/dev/null || echo 0)
+        log_info "服务器内存状态: 物理内存 ${mem_total_mb}MB | 当前可用 ${mem_avail_mb}MB | Swap ${swap_total_mb}MB"
+
+        if [ "$mem_total_mb" -le 4500 ] && [ "$swap_total_mb" -lt 1024 ]; then
+            if [ "$run_mode" = "non-interactive" ]; then
+                setup_swap_memory "auto" 4
+            else
+                setup_swap_memory "interactive" 4
+            fi
+            swap_total_mb=$(awk '/^SwapTotal:/ {printf "%d", $2/1024}' /proc/meminfo 2>/dev/null || echo 0)
+        fi
+    fi
+
+    # Set safe V8 heap cap if user did not explicitly specify NODE_OPTIONS
+    if [ -z "$SAFE_NODE_OPTIONS" ]; then
+        local heap_mb=2048
+        if [ "$mem_total_mb" -le 2500 ]; then
+            if [ "$swap_total_mb" -ge 1024 ]; then
+                heap_mb=1280
+            else
+                heap_mb=1024
+            fi
+        elif [ "$mem_total_mb" -le 4500 ]; then
+            heap_mb=1536
+        fi
+        SAFE_NODE_OPTIONS="--max-old-space-size=${heap_mb}"
+    fi
+    log_info "防 OOM 内存保护已开启: NODE_OPTIONS=\"${SAFE_NODE_OPTIONS}\""
+}
+
+# Smart npm install: skip when package-lock.json / package.json is unchanged
+smart_npm_install() {
+    local lock_file="package-lock.json"
+    if [ ! -f "$lock_file" ]; then
+        lock_file="package.json"
+    fi
+
+    local hash_file=".deploy-deps.sha256"
+    local current_hash
+    current_hash=$(compute_file_hash "$lock_file")
+    local saved_hash=""
+    if [ -f "$hash_file" ]; then
+        saved_hash=$(cat "$hash_file" 2>/dev/null || echo "")
+    fi
+
+    if [ "$SKIP_NPM_INSTALL" = "true" ] && [ -d "node_modules" ]; then
+        log_warn "已指定 --skip-install，跳过 npm install 直接进入下一步。"
+        return 0
+    fi
+
+    if [ "$FORCE_NPM_INSTALL" != "true" ] && [ -d "node_modules" ] && [ -n "$current_hash" ] && [ "$current_hash" = "$saved_hash" ]; then
+        log_success "检测到 ${lock_file} 无变化且 node_modules 完整，自动跳过 npm install（零内存抖动）！"
+        return 0
+    fi
+
+    log_info "检测到依赖需要更新，正在以低内存安全模式执行 npm install..."
+    NODE_OPTIONS="$SAFE_NODE_OPTIONS" npm install \
+        --no-audit \
+        --no-fund \
+        --prefer-offline \
+        --maxsockets=4 \
+        --progress=false
+
+    if [ -n "$current_hash" ]; then
+        echo "$current_hash" > "$hash_file"
+    fi
+    log_success "NPM 依赖安装校验完成！"
+}
+
+# Smart Prisma generate & db push: avoid redundant generation & OOM spikes
+smart_prisma_sync() {
+    local schema_file="prisma/schema.prisma"
+    local hash_file=".deploy-prisma.sha256"
+    local current_hash
+    current_hash=$(compute_file_hash "$schema_file")
+    local saved_hash=""
+    if [ -f "$hash_file" ]; then
+        saved_hash=$(cat "$hash_file" 2>/dev/null || echo "")
+    fi
+
+    if [ ! -d "node_modules/.prisma/client" ] || [ "$current_hash" != "$saved_hash" ]; then
+        log_info "正在生成 Prisma ORM 客户端..."
+        NODE_OPTIONS="$SAFE_NODE_OPTIONS" npx prisma generate
+        log_info "正在同步数据库 Schema 结构..."
+        NODE_OPTIONS="$SAFE_NODE_OPTIONS" npx prisma db push --skip-generate || true
+        if [ -n "$current_hash" ]; then
+            echo "$current_hash" > "$hash_file"
+        fi
+    else
+        log_success "检测到 prisma/schema.prisma 无变化且 Prisma 客户端已就绪，自动跳过重复同步！"
+    fi
+}
+
 # 4. Build and Start / Restart App with PM2
 build_and_deploy() {
     print_banner
@@ -337,19 +530,19 @@ build_and_deploy() {
         fi
     fi
 
-    # Install NPM Packages
-    log_info "正在安装项目依赖 (npm install)..."
-    npm install
+    # Preflight memory & Swap protection
+    ensure_low_memory_guard "interactive"
 
-    # Generate Prisma Client & Push DB schema
-    log_info "正在生成 Prisma ORM 客户端并同步数据库 Schema..."
-    npx prisma generate
-    npx prisma db push --skip-generate || true
+    # Smart NPM dependency sync
+    smart_npm_install
 
-    # Build Next.js bundle with atomic shadow isolation
-    log_info "正在编译 Next.js 生产优化包 (原子化隔离构建，防止线上 Chunk 缺失)..."
+    # Smart Prisma Client & DB Schema sync
+    smart_prisma_sync
+
+    # Build Next.js bundle with atomic shadow isolation (skip duplicate prisma generate)
+    log_info "正在编译 Next.js 生产优化包 (防 OOM 限流 + 原子化隔离构建，防止线上 Chunk 缺失)..."
     rm -rf .next_standby
-    NEXT_BUILD_DIR=.next_standby npm run build
+    NEXT_TELEMETRY_DISABLED=1 NODE_OPTIONS="$SAFE_NODE_OPTIONS" NEXT_BUILD_DIR=.next_standby npx next build
 
     # Atomic swap
     log_info "正在原子化替换生产构建目录..."
@@ -363,7 +556,7 @@ build_and_deploy() {
     # Restart via PM2
     log_info "正在启动/平滑热重载 PM2 进程 (滚动零停机)..."
     if pm2 list | grep -q "$APP_NAME"; then
-        pm2 reload "$APP_NAME" --update-env
+        pm2 reload ecosystem.config.js --update-env || pm2 reload "$APP_NAME" --update-env
         log_success "PM2 服务已零中断平滑重载！"
     else
         pm2 start ecosystem.config.js
@@ -459,19 +652,20 @@ do_hot_upgrade() {
         fi
     fi
 
-    # Step 2: Dependencies and Prisma sync
-    log_info "[步骤 2/4] 正在校验 NPM 依赖与同步数据库 ORM 结构..."
-    npm install
-    log_info "正在生成 Prisma ORM 客户端..."
-    npx prisma generate
-    npx prisma db push --skip-generate || true
+    # Preflight memory & Swap protection
+    ensure_low_memory_guard "$run_mode"
+
+    # Step 2: Smart Dependencies and Prisma sync
+    log_info "[步骤 2/4] 正在智能校验 NPM 依赖与数据库 ORM 结构..."
+    smart_npm_install
+    smart_prisma_sync
     log_success "依赖与数据库结构同步完成！"
 
     # Step 3: Shadow Build (Isolated build into .next_standby)
-    log_info "[步骤 3/4] 正在执行影子隔离编译 (Shadow Build: 产物输出至 .next_standby)..."
+    log_info "[步骤 3/4] 正在执行防 OOM 影子隔离编译 (Shadow Build: 产物输出至 .next_standby)..."
     echo -e "${YELLOW}  👉 提示：此时线上 PM2 服务正在 100% 正常响应用户访问，绝无断流与 Chunk 404！${NC}"
     rm -rf .next_standby
-    NEXT_BUILD_DIR=.next_standby npm run build
+    NEXT_TELEMETRY_DISABLED=1 NODE_OPTIONS="$SAFE_NODE_OPTIONS" NEXT_BUILD_DIR=.next_standby npx next build
 
     # Step 4: Atomic Swap & PM2 Cluster Rolling Reload
     log_info "[步骤 4/4] 正在执行毫秒级目录原子替换与 PM2 滚动热重载..."
@@ -484,7 +678,7 @@ do_hot_upgrade() {
 
     # Reload PM2 smoothly
     if pm2 list | grep -q "$APP_NAME"; then
-        pm2 reload "$APP_NAME" --update-env
+        pm2 reload ecosystem.config.js --update-env || pm2 reload "$APP_NAME" --update-env
         log_success "⚡ PM2 集群进程已零停机逐个平滑热重载成功！"
     else
         pm2 start ecosystem.config.js
@@ -585,9 +779,10 @@ main_menu() {
         echo -e "  ${WHITE}[6] 📊 实时服务状态与运行日志${NC} (PM2 Logs 实时监控)"
         echo -e "  ${WHITE}[7] ⚙️ 服务生命周期控制${NC} (启动 / 停止 / 重启 PM2 进程)"
         echo -e "  ${WHITE}[8] 🧹 清理编译缓存与垃圾文件${NC}"
+        echo -e "  ${GREEN}[9] 💾 一键检查 / 配置 4G Swap 虚拟内存${NC} (防止小内存服务器编译 OOM 死机)"
         echo -e "  ${RED}[0] 🚪 退出脚本 (Exit)${NC}"
         echo ""
-        read -p "请输入选项编号 [0-8]: " opt
+        read -p "请输入选项编号 [0-9]: " opt
         case $opt in
             1)
                 install_dependencies
@@ -615,6 +810,12 @@ main_menu() {
             8)
                 clean_cache
                 ;;
+            9)
+                print_banner
+                setup_swap_memory "interactive" 4
+                echo ""
+                read -p "按回车键继续..."
+                ;;
             0)
                 echo -e "\n${GREEN}感谢使用 ArmorTherm 部署运维管理工具，祝业务蒸蒸日上！${NC}\n"
                 exit 0
@@ -629,10 +830,23 @@ main_menu() {
 
 check_sudo
 
+# Parse optional global flags (e.g. ./deploy.sh update --force-install / --skip-install)
+for arg in "$@"; do
+    if [ "$arg" = "--force-install" ]; then
+        FORCE_NPM_INSTALL=true
+    elif [ "$arg" = "--skip-install" ]; then
+        SKIP_NPM_INSTALL=true
+    fi
+done
+
 # CLI command router for 1Panel Webhooks, CI/CD, or automated cron upgrades
 case "$1" in
     update|hot-upgrade|upgrade|--quick)
         do_hot_upgrade "git" "non-interactive"
+        exit 0
+        ;;
+    swap)
+        setup_swap_memory "auto" 4
         exit 0
         ;;
     restart)
@@ -640,7 +854,7 @@ case "$1" in
         exit 0
         ;;
     reload)
-        pm2 reload "$APP_NAME"
+        pm2 reload ecosystem.config.js --update-env || pm2 reload "$APP_NAME" --update-env
         exit 0
         ;;
     status)

@@ -12,6 +12,7 @@
 /.next_old/
 /out/
 /build
+/.deploy-*.sha256
 
 # Production secrets and environment variables
 .env
