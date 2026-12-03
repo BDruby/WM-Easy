@@ -15,6 +15,9 @@ const state = {
   competitorUrl: '',
   analyzedComments: [],
   selectedCommentIds: new Set(),
+  // Search SERP / FB Pages batch capture state
+  searchBatchLeads: [],
+  selectedSearchBatchIds: new Set(),
 };
 
 function showFeedback(el, message, type = 'ok') {
@@ -153,6 +156,162 @@ async function handleExtractCurrentPage() {
   } finally {
     btn.disabled = false;
     btn.textContent = '扫描当前 Facebook 页面公开信息';
+  }
+}
+
+function updateSearchBatchButton() {
+  const count = state.selectedSearchBatchIds.size;
+  const btn = $('btnImportSearchBatch');
+  if (btn) {
+    btn.textContent = `一键批量入库 ArmorTherm（已选 ${count} 家）`;
+    btn.disabled = count === 0;
+  }
+}
+
+function renderSearchBatchList() {
+  const listEl = $('searchBatchList');
+  if (!listEl) return;
+  listEl.innerHTML = '';
+  $('searchBatchSummary').textContent = `已从搜索页提取 ${state.searchBatchLeads.length} 个 FB 商业主页`;
+
+  state.searchBatchLeads.forEach((item) => {
+    const card = document.createElement('div');
+    card.className = 'comment-item buyer';
+
+    const head = document.createElement('div');
+    head.className = 'comment-head';
+
+    const left = document.createElement('label');
+    left.className = 'comment-author';
+    const cb = document.createElement('input');
+    cb.type = 'checkbox';
+    cb.checked = state.selectedSearchBatchIds.has(item.id);
+    cb.addEventListener('change', () => {
+      if (cb.checked) state.selectedSearchBatchIds.add(item.id);
+      else state.selectedSearchBatchIds.delete(item.id);
+      updateSearchBatchButton();
+    });
+    const nameSpan = document.createElement('span');
+    nameSpan.textContent = item.authorName;
+    left.appendChild(cb);
+    left.appendChild(nameSpan);
+
+    const badge = document.createElement('span');
+    badge.className = `badge ${item.email || item.phone ? 'badge-success' : 'badge-neutral'}`;
+    badge.textContent = item.email || item.phone ? '含联系方式' : 'FB 主页';
+
+    head.appendChild(left);
+    head.appendChild(badge);
+    card.appendChild(head);
+
+    if (item.commentText) {
+      const bodyEl = document.createElement('div');
+      bodyEl.className = 'comment-body';
+      bodyEl.textContent = item.commentText.slice(0, 140);
+      card.appendChild(bodyEl);
+    }
+
+    listEl.appendChild(card);
+  });
+
+  updateSearchBatchButton();
+}
+
+async function handleExtractSearchBatch() {
+  hideFeedback($('syncFeedback'));
+  const btn = $('btnExtractSearchBatch');
+  btn.disabled = true;
+  btn.textContent = '正在扫描当前搜索页全部主页...';
+
+  try {
+    const tab = await getActiveTab();
+    if (!tab || !tab.id) throw new Error('未检测到当前活动标签页。');
+    if (
+      !tab.url ||
+      (!tab.url.includes('google.') && !tab.url.includes('facebook.com'))
+    ) {
+      throw new Error('请先打开 Google 搜索结果页（site:facebook.com ...）或 Facebook 专页搜索页，再点击此按钮。');
+    }
+
+    const res = await sendTabMessageSafe(tab.id, { type: 'EXTRACT_SEARCH_FB_PAGES' });
+    if (!res?.ok || !res.data) {
+      throw new Error(res?.error || '未能识别当前搜索页结构，请刷新页面后重试。');
+    }
+
+    const list = res.data.results || [];
+    if (list.length === 0) {
+      throw new Error('当前页未发现可识别的 Facebook 商业主页链接，请向下滚动加载更多结果后重试。');
+    }
+
+    state.searchBatchLeads = list.map((item, idx) => ({
+      id: `sr-${idx}-${Date.now()}`,
+      authorName: item.authorName,
+      profileUrl: item.profileUrl,
+      commentText: item.commentText || '',
+      email: item.email || '',
+      phone: item.phone || '',
+      whatsapp: item.phone || '',
+      intentType: 'FB_SEARCH_PAGE',
+      intentScore: item.email || item.phone ? 86 : 74,
+      extractedNeed: 'Google / Facebook 搜索结果页免 Key 批量发现',
+      matchedProduct: 'Thermal Insulation & HVAC B2B Prospect',
+    }));
+    state.selectedSearchBatchIds = new Set(state.searchBatchLeads.map((x) => x.id));
+
+    $('searchBatchCard').classList.remove('hidden');
+    renderSearchBatchList();
+    showFeedback(
+      $('syncFeedback'),
+      `已从当前搜索页免 Key 批量抓取 ${list.length} 个 FB 商业主页，点击「一键批量入库」即可同步到后台！`,
+      'ok'
+    );
+  } catch (err) {
+    showFeedback($('syncFeedback'), err.message || '批量提取失败', 'err');
+  } finally {
+    btn.disabled = false;
+    btn.textContent = '批量提取当前 Google / FB 搜索页全部主页（免 Key）';
+  }
+}
+
+async function handleImportSearchBatch() {
+  if (!state.extToken) {
+    $('configPanel').classList.remove('hidden');
+    showFeedback($('syncFeedback'), '请先配置并保存 ArmorTherm Extension Token。', 'err');
+    return;
+  }
+  const picked = state.searchBatchLeads.filter((x) => state.selectedSearchBatchIds.has(x.id));
+  if (picked.length === 0) return;
+
+  const btn = $('btnImportSearchBatch');
+  btn.disabled = true;
+  btn.textContent = '正在批量入库中...';
+
+  try {
+    const resp = await fetch(`${state.serverUrl}/api/leads/import-batch`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-armortherm-token': state.extToken,
+      },
+      body: JSON.stringify({
+        source: 'FACEBOOK_PUBLIC',
+        competitorName: 'Chrome 搜索页免 Key 直采',
+        region: $('searchBatchRegion').value.trim() || $('region').value.trim() || 'Global',
+        leads: picked,
+      }),
+    });
+    const data = await resp.json();
+    if (!resp.ok) throw new Error(data.error || `入库失败 (HTTP ${resp.status})`);
+
+    showFeedback(
+      $('syncFeedback'),
+      data.message || `已批量入库 ${picked.length} 家 FB 商业主页！`,
+      'ok'
+    );
+  } catch (err) {
+    showFeedback($('syncFeedback'), err.message || '批量入库失败', 'err');
+  } finally {
+    updateSearchBatchButton();
   }
 }
 
@@ -725,6 +884,16 @@ document.addEventListener('DOMContentLoaded', async () => {
     await syncTemplatesFromServer();
   });
   $('btnExtract').addEventListener('click', handleExtractCurrentPage);
+  $('btnExtractSearchBatch')?.addEventListener('click', handleExtractSearchBatch);
+  $('btnImportSearchBatch')?.addEventListener('click', handleImportSearchBatch);
+  $('btnToggleSearchBatch')?.addEventListener('click', () => {
+    const allSelected = state.searchBatchLeads.every((b) => state.selectedSearchBatchIds.has(b.id));
+    state.selectedSearchBatchIds.clear();
+    if (!allSelected) {
+      state.searchBatchLeads.forEach((b) => state.selectedSearchBatchIds.add(b.id));
+    }
+    renderSearchBatchList();
+  });
   $('btnSyncLead').addEventListener('click', handleSyncLead);
   $('btnGoIcebreaker').addEventListener('click', () => {
     switchTab('icebreaker');

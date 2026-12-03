@@ -55,7 +55,26 @@
         </div>
 
         <button id="btnExtract" class="btn btn-dark full mt-10">
-          扫描当前 Facebook 页面公开信息
+          扫描当前 Facebook 单个主页公开信息
+        </button>
+        <button id="btnExtractSearchBatch" class="btn btn-primary full mt-6">
+          批量提取当前 Google / FB 搜索页全部主页（免 Key）
+        </button>
+      </div>
+
+      <!-- Batch Search Results Card -->
+      <div id="searchBatchCard" class="card hidden">
+        <div class="row between center">
+          <span class="mono-strong" id="searchBatchSummary">已发现 -- 个 FB 商业主页</span>
+          <button id="btnToggleSearchBatch" class="icon-btn" type="button">全选/取消</button>
+        </div>
+        <div id="searchBatchList" class="comment-list mt-8"></div>
+        <div class="field mt-8">
+          <label for="searchBatchRegion">标记目标国家 / 城市</label>
+          <input id="searchBatchRegion" type="text" placeholder="如 Dubai, UAE" value="Global" />
+        </div>
+        <button id="btnImportSearchBatch" class="btn btn-primary full mt-6">
+          一键批量入库 ArmorTherm（已选 0 家）
         </button>
       </div>
 

@@ -39,7 +39,8 @@
     {
       "matches": [
         "https://*.facebook.com/*",
-        "https://*.messenger.com/*"
+        "https://*.messenger.com/*",
+        "https://*.google.com/search*"
       ],
       "js": [
         "content.js"

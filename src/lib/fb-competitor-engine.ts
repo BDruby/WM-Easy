@@ -18,7 +18,12 @@ import {
   buildMessengerUrl,
   normalizeFacebookPageUrl,
   parseSocialMeta,
+  queryPublicBing,
+  queryPublicDuckDuckGo,
+  querySerpApiGoogle,
+  querySerperGoogle,
   LeadSocialMeta,
+  RawSearchHit,
 } from './fb-lead-engine';
 import { sanitizeEmail } from './lead-scraper';
 
@@ -212,75 +217,63 @@ export async function discoverCompetitorPages(params: {
     return true;
   });
 
-  // 2. Discover regional active peers via zero-ban DuckDuckGo public web index
+  // 2. Discover regional active peers via Serper/SerpApi or unblocked public search index
   const term = customKeyword.trim() || PRODUCT_LINE_TERMS[productLine] || PRODUCT_LINE_TERMS.all;
-  const regionPart = region.trim() ? ` "${region.trim()}"` : '';
+  const cleanCity = region.split(',')[0].replace(/["']/g, '').trim();
+  const regionPart = cleanCity ? ` "${cleanCity}"` : '';
   const query = `site:facebook.com (${term})${regionPart}`;
 
   const regionalPeers: CompetitorTarget[] = [];
   const seenUrls = new Set(curated.map((c) => c.facebookUrl.toLowerCase()));
 
   try {
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 10000);
-    const resp = await fetch(`https://html.duckduckgo.com/html/?q=${encodeURIComponent(query)}`, {
-      signal: controller.signal,
-      headers: {
-        'User-Agent':
-          'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0.0.0 Safari/537.36',
-        Accept: 'text/html',
-        'Accept-Language': 'en-US,en;q=0.9',
-      },
+    const dbKeys = await prisma.setting.findMany({
+      where: { key: { in: ['serper_api_key', 'serpapi_key'] } },
     });
-    clearTimeout(timer);
+    const keyMap: Record<string, string> = {};
+    for (const k of dbKeys) keyMap[k.key] = k.value;
 
-    if (resp.ok) {
-      const html = await resp.text();
-      const blockRegex = /<div[^>]*class="[^"]*result[^"]*"[^>]*>([\s\S]*?)<\/div>\s*<\/div>/gi;
-      let m;
-      while ((m = blockRegex.exec(html)) !== null && regionalPeers.length < 10) {
-        const block = m[1];
-        const linkMatch = /<a[^>]*class="[^"]*result__a[^"]*"[^>]*href="([^"]+)"[^>]*>([\s\S]*?)<\/a>/i.exec(block);
-        if (!linkMatch) continue;
+    let hits: RawSearchHit[] = [];
+    if (keyMap.serper_api_key) {
+      hits = await querySerperGoogle(query, keyMap.serper_api_key);
+    }
+    if (hits.length === 0 && keyMap.serpapi_key) {
+      hits = await querySerpApiGoogle(query, keyMap.serpapi_key);
+    }
+    if (hits.length === 0) {
+      const ddg = await queryPublicDuckDuckGo(query);
+      hits = ddg.hits;
+    }
+    if (hits.length === 0) {
+      const bing = await queryPublicBing(query);
+      hits = bing.hits;
+    }
 
-        let href = linkMatch[1];
-        if (href.includes('uddg=')) {
-          try {
-            const u = new URL(href.startsWith('//') ? `https:${href}` : href, 'https://duckduckgo.com');
-            const uddg = u.searchParams.get('uddg');
-            if (uddg) href = decodeURIComponent(uddg);
-          } catch {
-            // keep href
-          }
-        }
+    for (const hit of hits) {
+      if (regionalPeers.length >= 10) break;
+      const { canonicalUrl, placeId } = normalizeFacebookPageUrl(hit.url);
+      if (!canonicalUrl || !placeId || seenUrls.has(canonicalUrl.toLowerCase())) continue;
+      seenUrls.add(canonicalUrl.toLowerCase());
 
-        const { canonicalUrl, placeId } = normalizeFacebookPageUrl(href);
-        if (!canonicalUrl || !placeId || seenUrls.has(canonicalUrl.toLowerCase())) continue;
-        seenUrls.add(canonicalUrl.toLowerCase());
+      const title = hit.title
+        .replace(/\s*[-|–—]\s*Facebook.*$/i, '')
+        .replace(/\s*\|\s*Home\s*$/i, '')
+        .trim();
+      if (!title || title.length < 2) continue;
 
-        const title = stripHtml(linkMatch[2])
-          .replace(/\s*[-|–—]\s*Facebook.*$/i, '')
-          .replace(/\s*\|\s*Home\s*$/i, '')
-          .trim();
-        if (!title || title.length < 2) continue;
-
-        const snippetMatch = /<a[^>]*class="[^"]*result__snippet[^"]*"[^>]*>([\s\S]*?)<\/a>|<div[^>]*class="[^"]*result__snippet[^"]*"[^>]*>([\s\S]*?)<\/div>/i.exec(block);
-        const snippet = stripHtml(snippetMatch?.[1] || snippetMatch?.[2] || '');
-
-        regionalPeers.push({
-          id: placeId,
-          pageName: title,
-          facebookUrl: canonicalUrl,
-          tier: 'REGIONAL_PEER',
-          productLines: [productLine],
-          productFocusLabel: region.trim() ? `${region.trim()} 区域活跃同行` : '区域保温同行主页',
-          regions: region.trim() || 'Global',
-          whyTarget: snippet
-            ? snippet.slice(0, 120)
-            : '公网雷达发现的区域保温/暖通同行商业主页，建议打开其热门产品贴查看询价评论区。',
-          watchKeywords: ['price', 'quote', 'catalog', 'WhatsApp', 'interested', 'DM'],
-        });
-      }
+      regionalPeers.push({
+        id: placeId,
+        pageName: title,
+        facebookUrl: canonicalUrl,
+        tier: 'REGIONAL_PEER',
+        productLines: [productLine],
+        productFocusLabel: cleanCity ? `${cleanCity} 区域活跃同行` : '区域保温同行主页',
+        regions: region.trim() || 'Global',
+        whyTarget: hit.snippet
+          ? hit.snippet.slice(0, 120)
+          : '公网雷达发现的区域保温/暖通同行商业主页，建议打开其热门产品贴查看评论区。',
+        watchKeywords: ['price', 'quote', 'catalog', 'WhatsApp', 'interested', 'DM'],
+      });
     }
   } catch (err) {
     console.warn('[Competitor Radar] Public discovery warning:', err);
@@ -539,6 +532,7 @@ Return STRICT JSON only:
  * One-click batch dedupe import of qualified competitor-comment buyers into MarketingLead.
  */
 export async function batchImportCommentLeads(params: {
+  source?: string;
   competitorName?: string;
   competitorUrl?: string;
   region?: string;
@@ -561,7 +555,14 @@ export async function batchImportCommentLeads(params: {
   updatedCount: number;
   savedLeads: any[];
 }> {
-  const { competitorName = 'Competitor Post', competitorUrl = '', region = 'Global', leads } = params;
+  const {
+    source = 'FACEBOOK_COMMENT',
+    competitorName = 'Competitor Post',
+    competitorUrl = '',
+    region = 'Global',
+    leads,
+  } = params;
+  const resolvedSource = source === 'FACEBOOK_PUBLIC' ? 'FACEBOOK_PUBLIC' : 'FACEBOOK_COMMENT';
   let createdCount = 0;
   let updatedCount = 0;
   const savedLeads = [];
@@ -600,10 +601,12 @@ export async function batchImportCommentLeads(params: {
     };
 
     const notesText = [
-      `[同行评论区截流 · 来源: ${competitorName}]`,
+      resolvedSource === 'FACEBOOK_PUBLIC'
+        ? `[Chrome 免 Key 批量采集 · 来源: ${competitorName}]`
+        : `[同行评论区截流 · 来源: ${competitorName}]`,
       item.intentType ? `意向分类: ${item.intentType} (${score}分)` : '',
       item.extractedNeed ? `需求摘要: ${item.extractedNeed}` : '',
-      item.commentText ? `原评论: ${item.commentText}` : '',
+      item.commentText ? `摘要/评论: ${item.commentText}` : '',
     ]
       .filter(Boolean)
       .join('\n')
@@ -637,7 +640,7 @@ export async function batchImportCommentLeads(params: {
             phone: cleanPhone,
             website: '',
             email: cleanEmail,
-            source: 'FACEBOOK_COMMENT',
+            source: resolvedSource,
             placeId: dedupePlaceId,
             status: 'PENDING',
             socialLinks: JSON.stringify(meta),

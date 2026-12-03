@@ -103,7 +103,11 @@ export default function AdminLeadsPage() {
   const [apiKey, setApiKey] = useState('');
   const [enrichEmails, setEnrichEmails] = useState(true);
   const [isScraping, setIsScraping] = useState(false);
-  const [scrapeMessage, setScrapeMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
+  const [scrapeMessage, setScrapeMessage] = useState<{
+    type: 'success' | 'error' | 'info';
+    text: string;
+    needsKeyOrExtension?: boolean;
+  } | null>(null);
 
   // AI Icebreaker Modal Lead
   const [icebreakerLead, setIcebreakerLead] = useState<Lead | null>(null);
@@ -212,8 +216,9 @@ Web: <a href="https://armortherm.com">www.armortherm.com</a></p>`);
       if (!res.ok) throw new Error(data.error || 'Crawling failed');
 
       setScrapeMessage({
-        type: 'success',
+        type: data.totalFound > 0 ? 'success' : 'info',
         text: data.message,
+        needsKeyOrExtension: Boolean(data.needsKeyOrExtension),
       });
       fetchLeads(1);
     } catch (err: any) {
@@ -700,64 +705,112 @@ Web: <a href="https://armortherm.com">www.armortherm.com</a></p>`);
               </div>
             </form>
 
-            <div className="flex flex-wrap items-center justify-between gap-4 text-[11px] text-slate-400 pt-1">
+            <div className="flex flex-wrap items-center justify-between gap-4 text-[11px] text-graphite pt-1">
               <label className="flex items-center gap-1.5 cursor-pointer">
                 <input
                   type="checkbox"
                   checked={enrichEmails}
                   onChange={(e) => setEnrichEmails(e.target.checked)}
-                  className="rounded bg-slate-950 border-slate-700 text-brand-accent focus:ring-0"
+                  className="rounded border-rule text-terracotta focus:ring-0"
                 />
-                <span className="text-slate-300 font-medium">
-                  同步官网深度富化：发现企业官网时自动提取公开企业邮箱与社交链接（推荐开启）
+                <span className="text-ink font-medium">
+                  同步官网深度富化：发现企业官网时自动提取公开企业邮箱与 Facebook 主页（推荐开启）
                 </span>
               </label>
 
               {radarTab === 'facebook_public' && (
                 <div className="flex items-center gap-2">
-                  <span className="text-graphite">可选 SerpApi Key：</span>
+                  <span className="text-graphite font-medium">
+                    可选 Serper (2500次免费) / SerpApi Key：
+                  </span>
                   <input
                     type="password"
                     value={apiKey}
                     onChange={(e) => setApiKey(e.target.value)}
-                    placeholder="留空免费使用公开引擎"
-                    className="px-2.5 py-1 text-[11px] w-44"
+                    placeholder="填入后自动保存；留空自动走开源目录反查"
+                    className="px-2.5 py-1 text-[11px] w-56"
                   />
                 </div>
               )}
             </div>
+
+            {radarTab === 'facebook_public' && (
+              <div className="p-3 bg-stonebg border border-rule rounded flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-[11px]">
+                <div className="text-ink">
+                  <strong className="text-terracotta">零成本 100% 穿透推荐：</strong>
+                  若服务器公网搜素被 Google/DDG 反爬拦截，可直接用<strong>本机 Chrome 打开搜索页</strong>，然后在右侧边栏插件点<strong>「批量提取当前搜索页全部主页」</strong>一次入库 10–30 家！
+                </div>
+                <div className="flex flex-wrap items-center gap-2 flex-shrink-0">
+                  <a
+                    href={`https://www.google.com/search?q=${encodeURIComponent(
+                      `site:facebook.com "${scrapeIndustry}" "${scrapeRegion.split(',')[0].trim()}"`
+                    )}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="px-3 py-1.5 bg-surface hover:bg-wash border border-rule text-ink font-semibold rounded inline-flex items-center gap-1 transition"
+                  >
+                    <ExternalLink className="w-3 h-3 text-terracotta" />
+                    打开 Google 搜索 FB 主页
+                  </a>
+                  <a
+                    href={`https://www.facebook.com/search/pages/?q=${encodeURIComponent(
+                      `${scrapeIndustry.split(' ')[0]} ${scrapeRegion.split(',')[0].trim()}`
+                    )}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="px-3 py-1.5 bg-blue-600 hover:bg-blue-700 text-white font-semibold rounded inline-flex items-center gap-1 transition"
+                  >
+                    <ExternalLink className="w-3 h-3" />
+                    打开 Facebook 专页搜索
+                  </a>
+                </div>
+              </div>
+            )}
           </>
         )}
 
         {scrapeMessage && (
           <div
-            className={`p-3.5 rounded-xl text-xs flex items-center gap-2 border ${
+            className={`p-3.5 rounded text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-2 border ${
               scrapeMessage.type === 'success'
-                ? 'bg-emerald-950/40 border-emerald-800 text-emerald-300'
-                : 'bg-red-950/40 border-red-800 text-red-300'
+                ? 'bg-emerald-50 border-emerald-200 text-emerald-900'
+                : scrapeMessage.type === 'info'
+                  ? 'bg-amber-50 border-amber-200 text-amber-900'
+                  : 'bg-red-50 border-red-200 text-red-800'
             }`}
           >
-            {scrapeMessage.type === 'success' ? (
-              <CheckCircle2 className="w-4 h-4 flex-shrink-0" />
-            ) : (
-              <AlertCircle className="w-4 h-4 flex-shrink-0" />
+            <div className="flex items-start sm:items-center gap-2 font-medium">
+              {scrapeMessage.type === 'success' ? (
+                <CheckCircle2 className="w-4 h-4 text-emerald-700 flex-shrink-0 mt-0.5 sm:mt-0" />
+              ) : (
+                <AlertCircle className="w-4 h-4 flex-shrink-0 mt-0.5 sm:mt-0" />
+              )}
+              <span>{scrapeMessage.text}</span>
+            </div>
+            {scrapeMessage.needsKeyOrExtension && (
+              <button
+                type="button"
+                onClick={() => setRadarTab('extension')}
+                className="px-3 py-1 bg-terracotta hover:bg-terracotta-hover text-white font-semibold rounded text-[11px] whitespace-nowrap self-start sm:self-auto transition"
+              >
+                查看 Chrome 插件配置 →
+              </button>
             )}
-            <span>{scrapeMessage.text}</span>
           </div>
         )}
       </div>
 
       {/* Filter & Search Bar */}
-      <div className="glass-panel p-4 rounded-2xl border border-slate-800 flex flex-wrap items-center justify-between gap-3 text-xs">
+      <div className="bg-surface p-4 rounded border border-rule flex flex-wrap items-center justify-between gap-3 text-xs">
         <div className="flex flex-wrap items-center gap-2.5">
           <form onSubmit={handleSearchSubmit} className="relative w-52 sm:w-64">
-            <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+            <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-graphite" />
             <input
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Search company, phone, email..."
-              className="w-full bg-slate-950 border border-slate-800 rounded-xl pl-8 pr-3 py-1.5 text-white text-xs placeholder-slate-500 focus:border-brand-teal focus:outline-none"
+              placeholder="搜公司、电话、邮箱..."
+              className="w-full pl-8 pr-3 py-1.5 text-xs"
             />
           </form>
 
@@ -766,8 +819,8 @@ Web: <a href="https://armortherm.com">www.armortherm.com</a></p>`);
             type="text"
             value={filterRegion}
             onChange={(e) => setFilterRegion(e.target.value)}
-            placeholder="Filter Region (e.g. Irvine)"
-            className="bg-slate-950 border border-slate-800 rounded-xl px-3 py-1.5 text-white text-xs placeholder-slate-500 focus:border-brand-teal focus:outline-none w-36"
+            placeholder="筛选地区（如 Dubai）"
+            className="px-3 py-1.5 text-xs w-36"
           />
 
           {/* Filter Industry */}
@@ -775,26 +828,26 @@ Web: <a href="https://armortherm.com">www.armortherm.com</a></p>`);
             type="text"
             value={filterIndustry}
             onChange={(e) => setFilterIndustry(e.target.value)}
-            placeholder="Filter Industry"
-            className="bg-slate-950 border border-slate-800 rounded-xl px-3 py-1.5 text-white text-xs placeholder-slate-500 focus:border-brand-teal focus:outline-none w-36"
+            placeholder="筛选行业"
+            className="px-3 py-1.5 text-xs w-36"
           />
 
           {/* Has Email Filter */}
           <select
             value={filterHasEmail}
             onChange={(e) => setFilterHasEmail(e.target.value as any)}
-            className="bg-slate-950 border border-slate-800 rounded-xl px-3 py-1.5 text-white text-xs focus:border-brand-teal focus:outline-none"
+            className="px-3 py-1.5 text-xs"
           >
-            <option value="all">All Email States</option>
-            <option value="true">Has Email Only (有邮箱)</option>
-            <option value="false">Missing Email (无邮箱)</option>
+            <option value="all">全部邮箱状态</option>
+            <option value="true">仅有邮箱 (Has Email)</option>
+            <option value="false">无邮箱 (Missing Email)</option>
           </select>
 
           {/* Source Filter */}
           <select
             value={filterSource}
             onChange={(e) => setFilterSource(e.target.value)}
-            className="bg-slate-950 border border-slate-800 rounded-xl px-3 py-1.5 text-white text-xs focus:border-brand-teal focus:outline-none"
+            className="px-3 py-1.5 text-xs"
           >
             <option value="">全部来源 (All Sources)</option>
             <option value="FACEBOOK_ALL">Facebook 全部线索</option>
@@ -803,19 +856,20 @@ Web: <a href="https://armortherm.com">www.armortherm.com</a></p>`);
             <option value="FACEBOOK_EXTENSION">FB 侧边栏插件 (C 引擎)</option>
             <option value="FACEBOOK_PUBLIC">FB 公网雷达 (D 引擎)</option>
             <option value="GOOGLE_PLACES">Google Places</option>
-            <option value="OPENSTREETMAP">开放地图目录</option>
+            <option value="OPENSTREETMAP">开放地图目录 (OSM/Photon)</option>
+            <option value="GLEIF_REGISTRY">GLEIF 国际企业注册库</option>
           </select>
 
           {/* Status Filter */}
           <select
             value={filterStatus}
             onChange={(e) => setFilterStatus(e.target.value)}
-            className="bg-slate-950 border border-slate-800 rounded-xl px-3 py-1.5 text-white text-xs focus:border-brand-teal focus:outline-none"
+            className="px-3 py-1.5 text-xs"
           >
-            <option value="">All Statuses</option>
-            <option value="PENDING">PENDING (待发信)</option>
+            <option value="">全部状态</option>
+            <option value="PENDING">PENDING (待破冰)</option>
             <option value="EMAILED">EMAILED (已发信)</option>
-            <option value="REPLIED">REPLIED (已回复)</option>
+            <option value="REPLIED">REPLIED (已跟进/转CRM)</option>
           </select>
         </div>
 
@@ -887,17 +941,17 @@ Web: <a href="https://armortherm.com">www.armortherm.com</a></p>`);
                   return (
                     <tr
                       key={lead.id}
-                      className={`hover:bg-slate-900/60 transition ${
-                        isSelected ? 'bg-orange-500/5' : ''
+                      className={`hover:bg-stonebg/80 transition ${
+                        isSelected ? 'bg-terracotta-wash/40' : ''
                       }`}
                     >
                       <td className="py-3.5 px-4">
                         <button
                           onClick={() => toggleSelectLead(lead.id)}
-                          className="flex items-center text-slate-400 hover:text-white"
+                          className="flex items-center text-graphite hover:text-ink"
                         >
                           {isSelected ? (
-                            <CheckSquare className="w-4 h-4 text-brand-accent" />
+                            <CheckSquare className="w-4 h-4 text-terracotta" />
                           ) : (
                             <Square className="w-4 h-4" />
                           )}
@@ -906,7 +960,7 @@ Web: <a href="https://armortherm.com">www.armortherm.com</a></p>`);
 
                       {/* Company Name, Source & ICP Score */}
                       <td className="py-3.5 px-4">
-                        <div className="font-bold text-white flex flex-wrap items-center gap-1.5">
+                        <div className="font-bold text-ink flex flex-wrap items-center gap-1.5">
                           <span>{lead.companyName}</span>
                           {lead.source === 'FACEBOOK_LEAD_ADS' && (
                             <span className="px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-800 border border-emerald-200 font-mono text-[10px] font-bold">
@@ -928,6 +982,11 @@ Web: <a href="https://armortherm.com">www.armortherm.com</a></p>`);
                               FB 雷达
                             </span>
                           )}
+                          {(lead.source === 'OPENSTREETMAP' || lead.source === 'GLEIF_REGISTRY') && (
+                            <span className="px-1.5 py-0.5 rounded bg-stonebg text-graphite border border-rule font-mono text-[10px] font-bold">
+                              {lead.source === 'GLEIF_REGISTRY' ? 'GLEIF 企业库' : '开放地图'}
+                            </span>
+                          )}
                           {typeof social.icpScore === 'number' && (
                             <span
                               className={`px-1.5 py-0.5 rounded font-mono text-[10px] font-bold border ${
@@ -940,34 +999,34 @@ Web: <a href="https://armortherm.com">www.armortherm.com</a></p>`);
                             </span>
                           )}
                           {lead.rating && (
-                            <span className="flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 text-[10px] font-semibold">
-                              <Star className="w-2.5 h-2.5 fill-amber-300" />
+                            <span className="flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-amber-50 text-amber-800 border border-amber-200 text-[10px] font-semibold">
+                              <Star className="w-2.5 h-2.5 fill-amber-500 text-amber-500" />
                               {lead.rating}
                             </span>
                           )}
                         </div>
-                        <span className="text-[11px] text-brand-teal font-medium">
+                        <span className="text-[11px] text-terracotta font-medium">
                           {lead.industry || 'Business'}
                         </span>
                       </td>
 
                       {/* Region & Address */}
                       <td className="py-3.5 px-4">
-                        <span className="font-semibold text-slate-200 block">{lead.region}</span>
-                        <span className="text-[10px] text-slate-400 truncate max-w-xs block" title={lead.address || lead.notes || ''}>
-                          {lead.address || (isFacebookLead && lead.notes ? lead.notes.slice(0, 60) : 'Address not listed')}
+                        <span className="font-semibold text-ink block">{lead.region}</span>
+                        <span className="text-[10px] text-graphite truncate max-w-xs block" title={lead.address || lead.notes || ''}>
+                          {lead.address || (isFacebookLead && lead.notes ? lead.notes.slice(0, 60) : '未标注具体街道地址')}
                         </span>
                       </td>
 
                       {/* Phone */}
-                      <td className="py-3.5 px-4 font-mono text-slate-300">
+                      <td className="py-3.5 px-4 font-mono text-ink">
                         {lead.phone ? (
-                          <a href={`tel:${lead.phone}`} className="hover:text-brand-accent flex items-center gap-1">
-                            <Phone className="w-3 h-3 text-slate-500" />
+                          <a href={`tel:${lead.phone}`} className="hover:text-terracotta flex items-center gap-1">
+                            <Phone className="w-3 h-3 text-graphite" />
                             {lead.phone}
                           </a>
                         ) : (
-                          <span className="text-slate-600">—</span>
+                          <span className="text-graphite/50">—</span>
                         )}
                       </td>
 
@@ -978,14 +1037,14 @@ Web: <a href="https://armortherm.com">www.armortherm.com</a></p>`);
                             href={lead.website.startsWith('http') ? lead.website : `https://${lead.website}`}
                             target="_blank"
                             rel="noopener noreferrer"
-                            className="text-cyan-400 hover:underline flex items-center gap-1 truncate max-w-[150px]"
+                            className="text-blue-700 hover:underline flex items-center gap-1 truncate max-w-[150px]"
                           >
                             <Globe className="w-3 h-3 flex-shrink-0" />
                             <span className="truncate">{lead.website.replace(/^https?:\/\//, '')}</span>
                             <ExternalLink className="w-2.5 h-2.5 flex-shrink-0 opacity-70" />
                           </a>
                         ) : !social.facebook ? (
-                          <span className="text-slate-600">—</span>
+                          <span className="text-graphite/50">—</span>
                         ) : null}
                         {social.facebook && (
                           <a
@@ -1005,7 +1064,7 @@ Web: <a href="https://armortherm.com">www.armortherm.com</a></p>`);
                       <td className="py-3.5 px-4">
                         {lead.email ? (
                           <div className="flex items-center gap-1.5">
-                            <span className="px-2 py-0.5 rounded-md bg-emerald-500/20 border border-emerald-500/30 text-emerald-300 font-mono text-[11px] font-semibold">
+                            <span className="px-2 py-0.5 rounded bg-emerald-50 border border-emerald-200 text-emerald-800 font-mono text-[11px] font-semibold">
                               {lead.email}
                             </span>
                           </div>
@@ -1013,31 +1072,31 @@ Web: <a href="https://armortherm.com">www.armortherm.com</a></p>`);
                           <button
                             onClick={() => handleEnrichLead(lead.id)}
                             disabled={enrichingId === lead.id}
-                            className="text-[10px] px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-brand-teal border border-slate-700 transition flex items-center gap-1 disabled:opacity-50"
+                            className="text-[10px] px-2 py-0.5 rounded bg-stonebg hover:bg-wash text-ink border border-rule transition flex items-center gap-1 disabled:opacity-50"
                           >
                             <RefreshCw className={`w-2.5 h-2.5 ${enrichingId === lead.id ? 'animate-spin' : ''}`} />
-                            {enrichingId === lead.id ? 'Digging...' : 'Dig Email'}
+                            {enrichingId === lead.id ? '挖掘中...' : '抓取官网邮箱'}
                           </button>
                         ) : (
-                          <span className="text-slate-600 text-[11px]">No website</span>
+                          <span className="text-graphite/60 text-[11px]">无官网</span>
                         )}
                       </td>
 
                       {/* Status */}
                       <td className="py-3.5 px-4">
                         <span
-                          className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                          className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${
                             lead.status === 'EMAILED'
-                              ? 'bg-brand-teal/20 text-brand-teal border border-brand-teal/30'
+                              ? 'bg-blue-50 text-blue-800 border-blue-200'
                               : lead.status === 'REPLIED'
-                              ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/30'
-                              : 'bg-slate-800 text-slate-400'
+                              ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
+                              : 'bg-wash text-graphite border-rule'
                           }`}
                         >
                           {lead.status}
                         </span>
                         {lead.lastEmailedAt && (
-                          <span className="text-[10px] text-slate-500 block mt-0.5 font-mono">
+                          <span className="text-[10px] text-graphite block mt-0.5 font-mono">
                             {new Date(lead.lastEmailedAt).toLocaleDateString()}
                           </span>
                         )}

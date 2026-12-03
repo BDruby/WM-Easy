@@ -10,7 +10,12 @@
 
 import prisma from './prisma';
 import { getAllSettings } from './settings';
-import { enrichLeadWithWebsite, sanitizeEmail } from './lead-scraper';
+import {
+  enrichLeadWithWebsite,
+  expandIndustryTerms,
+  sanitizeEmail,
+  searchFreeOpenDirectory,
+} from './lead-scraper';
 
 export interface LeadSocialMeta {
   facebook?: string;
@@ -291,20 +296,115 @@ function cleanFacebookTitle(rawTitle: string): string {
     .trim();
 }
 
-interface RawSearchHit {
+export interface RawSearchHit {
   url: string;
   title: string;
   snippet: string;
 }
 
+const BING_DECOY_HOSTS = new Set([
+  'en.m.wikipedia.org',
+  'en.wikipedia.org',
+  'www.hvac.com',
+  'www.thisoldhouse.com',
+  'www.carrier.com',
+]);
+
+function decodeBingRedirectUrl(rawHref: string): string {
+  const cleaned = rawHref.replace(/&amp;/g, '&').trim();
+  try {
+    const parsed = new URL(cleaned);
+    if (parsed.hostname.endsWith('bing.com') && parsed.pathname.includes('/ck/a')) {
+      const u = parsed.searchParams.get('u');
+      if (u && u.startsWith('a1')) {
+        const b64 = u.slice(2).replace(/-/g, '+').replace(/_/g, '/');
+        const decoded = Buffer.from(b64, 'base64').toString('utf8');
+        if (decoded.startsWith('http')) return decoded;
+      }
+    }
+  } catch {
+    // keep raw cleaned
+  }
+  return cleaned;
+}
+
+export function buildFacebookSearchQuery(params: {
+  region: string;
+  industry: string;
+  extraKeywords?: string;
+  relaxed?: boolean;
+}): string {
+  const cleanCity = params.region.split(',')[0].replace(/["']/g, '').trim();
+  const cleanCountry = params.region.includes(',')
+    ? params.region.split(',').slice(1).join(' ').replace(/["']/g, '').trim()
+    : '';
+
+  const coreIndustry = params.relaxed
+    ? expandIndustryTerms(params.industry)[0] || params.industry
+    : params.industry.replace(/["']/g, '').trim();
+
+  const rawExtra = (params.extraKeywords || '').trim();
+  const groupedExtra =
+    rawExtra && !params.relaxed
+      ? rawExtra.includes(' OR ') && !rawExtra.startsWith('(')
+        ? ` (${rawExtra})`
+        : ` ${rawExtra}`
+      : '';
+
+  const cityPart = cleanCity ? ` "${cleanCity}"` : '';
+  const countryPart = !params.relaxed && cleanCountry ? ` ${cleanCountry}` : '';
+  return `site:facebook.com "${coreIndustry}"${cityPart}${countryPart}${groupedExtra}`;
+}
+
 /**
- * Fetch public search results via DuckDuckGo HTML endpoint (no API key or FB login required).
+ * Serper.dev Google Search API (2,500 free Google queries with instant signup).
  */
-async function queryPublicDuckDuckGo(query: string): Promise<RawSearchHit[]> {
+export async function querySerperGoogle(query: string, serperKey: string): Promise<RawSearchHit[]> {
   const hits: RawSearchHit[] = [];
   try {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 12000);
+    const resp = await fetch('https://google.serper.dev/search', {
+      method: 'POST',
+      signal: controller.signal,
+      headers: {
+        'X-API-KEY': serperKey.trim(),
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ q: query, num: 20 }),
+    });
+    clearTimeout(timer);
+    if (!resp.ok) return hits;
+
+    const data = await resp.json();
+    const organic = Array.isArray(data?.organic) ? data.organic : [];
+    for (const item of organic) {
+      if (item?.link && item?.title) {
+        hits.push({
+          url: String(item.link),
+          title: String(item.title),
+          snippet: String(item.snippet || ''),
+        });
+      }
+    }
+  } catch (err) {
+    console.warn('[FB Public Radar] Serper query failed:', err);
+  }
+  return hits;
+}
+
+/**
+ * Fetch public search results via DuckDuckGo HTML endpoint (returns empty cleanly on HTTP 202 bot challenge).
+ */
+export async function queryPublicDuckDuckGo(query: string): Promise<{
+  hits: RawSearchHit[];
+  blocked: boolean;
+}> {
+  const hits: RawSearchHit[] = [];
+  let blocked = false;
+  try {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 9000);
 
     const resp = await fetch(`https://html.duckduckgo.com/html/?q=${encodeURIComponent(query)}`, {
       signal: controller.signal,
@@ -317,10 +417,15 @@ async function queryPublicDuckDuckGo(query: string): Promise<RawSearchHit[]> {
     });
     clearTimeout(timer);
 
-    if (!resp.ok) return hits;
+    if (resp.status === 202 || resp.status === 403 || resp.status === 429) {
+      return { hits, blocked: true };
+    }
+    if (!resp.ok) return { hits, blocked: true };
     const html = await resp.text();
+    if (html.includes('anomaly-modal') || html.includes('challenge-form')) {
+      return { hits, blocked: true };
+    }
 
-    // Parse DuckDuckGo HTML result blocks
     const blockRegex = /<div[^>]*class="[^"]*result[^"]*"[^>]*>([\s\S]*?)<\/div>\s*<\/div>/gi;
     let blockMatch;
     while ((blockMatch = blockRegex.exec(html)) !== null && hits.length < 25) {
@@ -331,10 +436,12 @@ async function queryPublicDuckDuckGo(query: string): Promise<RawSearchHit[]> {
       if (!linkMatch) continue;
 
       let href = linkMatch[1];
-      // Unwrap DuckDuckGo uddg redirect parameter
       if (href.includes('uddg=')) {
         try {
-          const parsedHref = new URL(href.startsWith('//') ? `https:${href}` : href, 'https://duckduckgo.com');
+          const parsedHref = new URL(
+            href.startsWith('//') ? `https:${href}` : href,
+            'https://duckduckgo.com'
+          );
           const uddg = parsedHref.searchParams.get('uddg');
           if (uddg) href = decodeURIComponent(uddg);
         } catch {
@@ -343,9 +450,10 @@ async function queryPublicDuckDuckGo(query: string): Promise<RawSearchHit[]> {
       }
 
       const title = stripHtml(linkMatch[2]);
-      const snippetMatch = /<a[^>]*class="[^"]*result__snippet[^"]*"[^>]*>([\s\S]*?)<\/a>|<div[^>]*class="[^"]*result__snippet[^"]*"[^>]*>([\s\S]*?)<\/div>/i.exec(
-        block
-      );
+      const snippetMatch =
+        /<a[^>]*class="[^"]*result__snippet[^"]*"[^>]*>([\s\S]*?)<\/a>|<div[^>]*class="[^"]*result__snippet[^"]*"[^>]*>([\s\S]*?)<\/div>/i.exec(
+          block
+        );
       const snippet = stripHtml(snippetMatch?.[1] || snippetMatch?.[2] || '');
 
       if (href && title) {
@@ -355,61 +463,86 @@ async function queryPublicDuckDuckGo(query: string): Promise<RawSearchHit[]> {
   } catch (err) {
     console.warn('[FB Public Radar] DuckDuckGo query failed:', err);
   }
-  return hits;
+  return { hits, blocked };
 }
 
 /**
- * Fallback public web query via Bing RSS/HTML search for Facebook Business Pages.
+ * Fallback public web query via Bing HTML + RSS search with ck/a base64 unwrapping & decoy filtering.
  */
-async function queryPublicBing(query: string): Promise<RawSearchHit[]> {
+export async function queryPublicBing(query: string): Promise<{
+  hits: RawSearchHit[];
+  decoyed: boolean;
+}> {
   const hits: RawSearchHit[] = [];
+  let decoyed = false;
   try {
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 12000);
+    const timer = setTimeout(() => controller.abort(), 9000);
 
-    const resp = await fetch(`https://www.bing.com/search?q=${encodeURIComponent(query)}&count=20`, {
-      signal: controller.signal,
-      headers: {
-        'User-Agent':
-          'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0.0.0 Safari/537.36',
-        Accept: 'text/html',
-        'Accept-Language': 'en-US,en;q=0.9',
-      },
-    });
+    const resp = await fetch(
+      `https://www.bing.com/search?q=${encodeURIComponent(query)}&count=20&mkt=en-US&setlang=en-us`,
+      {
+        signal: controller.signal,
+        headers: {
+          'User-Agent':
+            'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0.0.0 Safari/537.36',
+          Accept: 'text/html',
+          'Accept-Language': 'en-US,en;q=0.9',
+        },
+      }
+    );
     clearTimeout(timer);
 
-    if (!resp.ok) return hits;
+    if (!resp.ok) return { hits, decoyed };
     const html = await resp.text();
 
     const algoRegex = /<li[^>]*class="b_algo"[^>]*>([\s\S]*?)<\/li>/gi;
     let match;
+    let decoyMatches = 0;
     while ((match = algoRegex.exec(html)) !== null && hits.length < 20) {
       const block = match[1];
-      const linkMatch = /<h2[^>]*>\s*<a[^>]*href="(https?:\/\/[^"]+)"[^>]*>([\s\S]*?)<\/a>/i.exec(block);
+      const linkMatch = /<h2[^>]*>[\s\S]*?<a[^>]*href="(https?:\/\/[^"]+)"[^>]*>([\s\S]*?)<\/a>/i.exec(
+        block
+      );
       if (!linkMatch) continue;
+      const resolvedUrl = decodeBingRedirectUrl(linkMatch[1]);
+      try {
+        const h = new URL(resolvedUrl).hostname.toLowerCase();
+        if (BING_DECOY_HOSTS.has(h) || resolvedUrl.includes('find_loc=Los+Angeles')) {
+          decoyMatches++;
+          continue;
+        }
+      } catch {
+        continue;
+      }
+
       const snippetMatch = /<p[^>]*>([\s\S]*?)<\/p>/i.exec(block);
       hits.push({
-        url: linkMatch[1],
+        url: resolvedUrl,
         title: stripHtml(linkMatch[2]),
         snippet: stripHtml(snippetMatch?.[1] || ''),
       });
     }
+
+    if (decoyMatches >= 2 && hits.length === 0) {
+      decoyed = true;
+    }
   } catch (err) {
     console.warn('[FB Public Radar] Bing query failed:', err);
   }
-  return hits;
+  return { hits, decoyed };
 }
 
 /**
- * Optional SerpApi Google Search (when user configures a SerpApi key for ultra-high yield).
+ * Optional SerpApi Google Search (when user configures a SerpApi key).
  */
-async function querySerpApiGoogle(query: string, serpApiKey: string): Promise<RawSearchHit[]> {
+export async function querySerpApiGoogle(query: string, serpApiKey: string): Promise<RawSearchHit[]> {
   const hits: RawSearchHit[] = [];
   try {
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 15000);
+    const timer = setTimeout(() => controller.abort(), 14000);
 
-    const url = `https://serpapi.com/search.json?engine=google&q=${encodeURIComponent(query)}&num=20&api_key=${encodeURIComponent(serpApiKey)}`;
+    const url = `https://serpapi.com/search.json?engine=google&q=${encodeURIComponent(query)}&num=20&api_key=${encodeURIComponent(serpApiKey.trim())}`;
     const resp = await fetch(url, { signal: controller.signal });
     clearTimeout(timer);
     if (!resp.ok) return hits;
@@ -432,40 +565,76 @@ async function querySerpApiGoogle(query: string, serpApiKey: string): Promise<Ra
 }
 
 /**
- * Engine D: Zero-ban public search discovery of B2B Facebook Business Pages.
+ * Engine D: Zero-ban public search discovery of B2B Facebook Business Pages,
+ * supporting Serper.dev, SerpApi, DuckDuckGo/Bing (when unblocked), AND automatic
+ * Open Directory + Corporate Website FB Page discovery fallback when headless search is blocked.
  */
 export async function executeFacebookPublicRadar(params: {
   region: string;
   industry: string;
   extraKeywords?: string;
   serpApiKey?: string;
+  serperApiKey?: string;
   enrichEmails?: boolean;
 }): Promise<{
   totalFound: number;
+  fbPagesFound: number;
+  directoryFallbackCount: number;
   newAdded: number;
   enrichedCount: number;
   queryUsed: string;
+  engineNote: string;
+  needsKeyOrExtension: boolean;
   leads: any[];
 }> {
-  const { region, industry, extraKeywords, serpApiKey, enrichEmails = true } = params;
-  const keywordPart = extraKeywords?.trim() ? ` ${extraKeywords.trim()}` : '';
-  const query = `site:facebook.com "${industry}" "${region}"${keywordPart}`;
+  const { region, industry, extraKeywords, serpApiKey, serperApiKey, enrichEmails = true } = params;
+  const query = buildFacebookSearchQuery({ region, industry, extraKeywords, relaxed: false });
+  const relaxedQuery = buildFacebookSearchQuery({ region, industry, extraKeywords, relaxed: true });
 
   let hits: RawSearchHit[] = [];
-  if (serpApiKey && serpApiKey.trim().length > 10) {
-    hits = await querySerpApiGoogle(query, serpApiKey.trim());
+  let ddgBlocked = false;
+  let bingDecoyed = false;
+  const usedKey = Boolean(
+    (serperApiKey && serperApiKey.trim().length > 10) ||
+      (serpApiKey && serpApiKey.trim().length > 10)
+  );
+
+  // 1. Official Google Search APIs (Serper.dev or SerpApi)
+  if (serperApiKey && serperApiKey.trim().length > 10) {
+    hits = await querySerperGoogle(query, serperApiKey);
+    if (hits.length < 5) {
+      const more = await querySerperGoogle(relaxedQuery, serperApiKey);
+      hits = [...hits, ...more];
+    }
   }
 
+  if (hits.length === 0 && serpApiKey && serpApiKey.trim().length > 10) {
+    hits = await querySerpApiGoogle(query, serpApiKey);
+    if (hits.length < 5) {
+      const more = await querySerpApiGoogle(relaxedQuery, serpApiKey);
+      hits = [...hits, ...more];
+    }
+  }
+
+  // 2. Unauthenticated public web search (only works on unblocked residential/clean VPS IPs)
   if (hits.length === 0) {
-    hits = await queryPublicDuckDuckGo(query);
+    const ddg = await queryPublicDuckDuckGo(query);
+    ddgBlocked = ddg.blocked;
+    hits = ddg.hits;
+    if (hits.length === 0 && !ddgBlocked) {
+      const ddg2 = await queryPublicDuckDuckGo(relaxedQuery);
+      ddgBlocked = ddg2.blocked;
+      hits = ddg2.hits;
+    }
   }
 
   if (hits.length < 5) {
-    const bingHits = await queryPublicBing(query);
-    hits = [...hits, ...bingHits];
+    const bing = await queryPublicBing(relaxedQuery);
+    bingDecoyed = bing.decoyed;
+    hits = [...hits, ...bing.hits];
   }
 
-  // Deduplicate by canonical Facebook Page handle
+  // Deduplicate canonical Facebook Page hits
   const seenPlaceIds = new Set<string>();
   const candidates: Array<{
     companyName: string;
@@ -475,6 +644,7 @@ export async function executeFacebookPublicRadar(params: {
     phone: string | null;
     website: string | null;
     snippet: string;
+    source: string;
   }> = [];
 
   for (const hit of hits) {
@@ -487,7 +657,9 @@ export async function executeFacebookPublicRadar(params: {
 
     const email = extractFirstEmail(`${hit.title} ${hit.snippet}`);
     const phone = extractFirstPhone(hit.snippet);
-    const websiteMatch = hit.snippet.match(/https?:\/\/(?!(?:www\.)?facebook\.com)[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}[^\s,)]*/i);
+    const websiteMatch = hit.snippet.match(
+      /https?:\/\/(?!(?:www\.)?facebook\.com)[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}[^\s,)]*/i
+    );
     const website = websiteMatch ? websiteMatch[0] : null;
 
     candidates.push({
@@ -498,13 +670,17 @@ export async function executeFacebookPublicRadar(params: {
       phone,
       website,
       snippet: hit.snippet,
+      source: 'FACEBOOK_PUBLIC',
     });
   }
 
   let newAdded = 0;
   let enrichedCount = 0;
+  let fbPagesFound = candidates.length;
+  let directoryFallbackCount = 0;
   const savedLeads = [];
 
+  // Process direct Facebook SERP hits first
   for (const c of candidates) {
     let resolvedEmail = c.email;
     let resolvedPhone = c.phone;
@@ -557,7 +733,7 @@ export async function executeFacebookPublicRadar(params: {
         existing = await prisma.marketingLead.findFirst({
           where: {
             companyName: { equals: c.companyName, mode: 'insensitive' },
-            region: { contains: region, mode: 'insensitive' },
+            region: { contains: region.split(',')[0].trim(), mode: 'insensitive' },
           },
         });
       }
@@ -602,11 +778,135 @@ export async function executeFacebookPublicRadar(params: {
     }
   }
 
+  // 3. Automatic Open Directory + Website Facebook Link Rescue when search engine returned 0 Facebook pages
+  if (candidates.length === 0) {
+    try {
+      const openLeads = await searchFreeOpenDirectory({ region, industry });
+      for (const ol of openLeads.slice(0, 15)) {
+        let fbUrl = ol.socialLinks?.facebook || '';
+        let resolvedEmail = ol.email || null;
+        let resolvedPhone = ol.phone || '';
+        let extraSocials: Record<string, string> = { ...(ol.socialLinks || {}) };
+
+        if (enrichEmails && ol.website) {
+          try {
+            const enriched = await enrichLeadWithWebsite(ol.website);
+            if (enriched.email && !resolvedEmail) {
+              resolvedEmail = enriched.email;
+              enrichedCount++;
+            }
+            if (!resolvedPhone && enriched.phone) {
+              resolvedPhone = enriched.phone;
+            }
+            if (enriched.socialLinks?.facebook && !fbUrl) {
+              fbUrl = enriched.socialLinks.facebook;
+            }
+            extraSocials = { ...extraSocials, ...(enriched.socialLinks || {}) };
+          } catch {
+            // non-fatal
+          }
+        }
+
+        const normFb = normalizeFacebookPageUrl(fbUrl);
+        const hasFb = Boolean(normFb.canonicalUrl);
+        if (hasFb) fbPagesFound++;
+        directoryFallbackCount++;
+
+        const placeId = normFb.placeId || ol.placeId || `dir_${ol.companyName.toLowerCase().slice(0, 30)}`;
+        const icp = computeHeuristicIcpProfile({
+          companyName: ol.companyName,
+          industry: ol.industry || industry,
+          region,
+          bio: ol.address || '',
+          email: resolvedEmail,
+          phone: resolvedPhone,
+          website: ol.website,
+        });
+
+        const socialMeta: LeadSocialMeta = {
+          ...extraSocials,
+          ...(normFb.canonicalUrl ? { facebook: normFb.canonicalUrl } : {}),
+          ...(normFb.canonicalUrl ? { messenger: buildMessengerUrl(normFb.canonicalUrl) || undefined } : {}),
+          icpScore: icp.icpScore,
+          icpTier: icp.icpTier,
+          matchedProducts: icp.matchedProducts,
+          qualificationReason: icp.qualificationReason,
+        };
+
+        try {
+          let existing = await prisma.marketingLead.findUnique({ where: { placeId } });
+          if (!existing) {
+            existing = await prisma.marketingLead.findFirst({
+              where: {
+                companyName: { equals: ol.companyName, mode: 'insensitive' },
+                region: { contains: region.split(',')[0].trim(), mode: 'insensitive' },
+              },
+            });
+          }
+          if (existing) {
+            const updated = await prisma.marketingLead.update({
+              where: { id: existing.id },
+              data: {
+                email: resolvedEmail || existing.email,
+                phone: resolvedPhone || existing.phone,
+                website: ol.website || existing.website,
+                socialLinks: JSON.stringify({
+                  ...parseSocialMeta(existing.socialLinks),
+                  ...socialMeta,
+                }),
+              },
+            });
+            savedLeads.push(updated);
+          } else {
+            const created = await prisma.marketingLead.create({
+              data: {
+                companyName: ol.companyName,
+                industry: ol.industry || industry,
+                region: ol.region || region,
+                address: ol.address || '',
+                phone: resolvedPhone,
+                website: ol.website || '',
+                email: resolvedEmail,
+                source: hasFb ? 'FACEBOOK_PUBLIC' : ol.source || 'OPENSTREETMAP',
+                placeId,
+                status: 'PENDING',
+                socialLinks: JSON.stringify(socialMeta),
+                notes: ol.notes || '通过开源商业目录自动补位发现（含企业官网/FB 反查）',
+              },
+            });
+            savedLeads.push(created);
+            newAdded++;
+          }
+        } catch {
+          // ignore duplicate key race
+        }
+      }
+    } catch (err) {
+      console.warn('[FB Public Radar] Open directory fallback failed:', err);
+    }
+  }
+
+  const needsKeyOrExtension = candidates.length === 0;
+  let engineNote = '';
+  if (candidates.length > 0) {
+    engineNote = `已通过搜索引擎索引直接捕获 ${candidates.length} 个 Facebook 商业主页（新增入库 ${newAdded} 条，官网补全邮箱 ${enrichedCount} 条）。`;
+  } else if (savedLeads.length > 0) {
+    engineNote = `公网搜索引擎对无 Key 服务器端请求触发了反爬拦截（${
+      ddgBlocked ? 'DuckDuckGo 返回 202 验证码' : bingDecoyed ? 'Bing 返回泛结果混淆页' : '需要 Google 搜索 API Key'
+    }）；系统已自动切换「开源商业目录 + 官网反查」为您抢救采回 ${savedLeads.length} 家当地目标企业（新增 ${newAdded} 条，含 ${fbPagesFound} 个 FB 主页 / ${enrichedCount} 个官网邮箱）。若需直接批量抓取大量 FB 主页，推荐点击下方「本机 Chrome 免 Key 直采」或填入免费 Serper Key。`;
+  } else {
+    engineNote = `公网搜索引擎拦截了服务器端无 Key 检索，且当前城市开源目录暂无更多匹配企业。请点击下方「用本机 Chrome 免 Key 直采 Google / FB 搜索页」（0 费用 100% 穿透）或配置免费 Serper Key（2500 次/月免费）。`;
+  }
+
   return {
-    totalFound: candidates.length,
+    totalFound: savedLeads.length,
+    fbPagesFound,
+    directoryFallbackCount,
     newAdded,
     enrichedCount,
     queryUsed: query,
+    engineNote,
+    needsKeyOrExtension,
     leads: savedLeads,
   };
 }

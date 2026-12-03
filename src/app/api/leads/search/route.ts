@@ -22,65 +22,103 @@ export async function POST(req: NextRequest) {
       mode = 'places',
       extraKeywords = '',
       serpApiKey,
+      serperApiKey,
     } = body;
 
     if (!region || !industry) {
-      return NextResponse.json({ error: 'Region and Company Type/Industry are required.' }, { status: 400 });
+      return NextResponse.json(
+        { error: '请先选择目标国家/城市以及行业关键词。' },
+        { status: 400 }
+      );
     }
 
-    // Engine D: Zero-ban Facebook Public Business Page Radar
-    if (mode === 'facebook_public') {
-      let resolvedSerpKey = serpApiKey;
-      if (!resolvedSerpKey) {
-        const setting = await prisma.setting.findUnique({
-          where: { key: 'serpapi_key' },
-        });
-        if (setting?.value) {
-          resolvedSerpKey = setting.value;
-        }
-      }
+    // Read configured keys from DB Settings as defaults
+    const dbKeys = await prisma.setting.findMany({
+      where: {
+        key: { in: ['serpapi_key', 'serper_api_key', 'google_places_api_key'] },
+      },
+    });
+    const keyMap: Record<string, string> = {};
+    for (const row of dbKeys) {
+      if (row.value) keyMap[row.key] = row.value.trim();
+    }
 
+    // Persist newly supplied Serper / SerpApi / Google Places key if user entered one in UI
+    const rawSearchKey = String(serperApiKey || serpApiKey || '').trim();
+    let resolvedSerperKey = String(serperApiKey || keyMap.serper_api_key || '').trim();
+    let resolvedSerpKey = String(serpApiKey || keyMap.serpapi_key || '').trim();
+
+    // Auto-detect Serper vs SerpApi if pasted in unified key box (SerpApi keys are 64-hex, Serper keys ~40-char hex/alphanum)
+    if (rawSearchKey && !serperApiKey) {
+      if (rawSearchKey.length === 64 && /^[a-f0-9]+$/i.test(rawSearchKey)) {
+        resolvedSerpKey = rawSearchKey;
+        await prisma.setting.upsert({
+          where: { key: 'serpapi_key' },
+          update: { value: rawSearchKey },
+          create: { key: 'serpapi_key', value: rawSearchKey },
+        });
+      } else {
+        resolvedSerperKey = rawSearchKey;
+        await prisma.setting.upsert({
+          where: { key: 'serper_api_key' },
+          update: { value: rawSearchKey },
+          create: { key: 'serper_api_key', value: rawSearchKey },
+        });
+      }
+    }
+
+    // Engine D: Facebook Public Business Page Radar
+    if (mode === 'facebook_public') {
       const result = await executeFacebookPublicRadar({
         region: region.trim(),
         industry: industry.trim(),
         extraKeywords: String(extraKeywords || '').trim(),
-        serpApiKey: resolvedSerpKey,
+        serpApiKey: resolvedSerpKey || undefined,
+        serperApiKey: resolvedSerperKey || undefined,
         enrichEmails: Boolean(enrichEmails),
       });
 
       return NextResponse.json({
         success: true,
         mode: 'facebook_public',
-        message: `Facebook 公网雷达扫描完成：发现 ${result.totalFound} 个商业主页，新增入库 ${result.newAdded} 条，官网补全邮箱 ${result.enrichedCount} 条。`,
+        message:
+          result.engineNote ||
+          `Facebook 公网雷达扫描完成：发现 ${result.totalFound} 家目标线索（含 ${result.fbPagesFound} 个 FB 主页），新增入库 ${result.newAdded} 条，官网补全邮箱 ${result.enrichedCount} 条。`,
         ...result,
       });
     }
 
-    // If apiKey not passed directly, check database Setting for google_places_api_key
-    let resolvedApiKey = apiKey;
-    if (!resolvedApiKey) {
-      const setting = await prisma.setting.findUnique({
+    // Places / Multi-Source Open Directory Engine
+    let resolvedPlacesKey = String(apiKey || keyMap.google_places_api_key || '').trim();
+    if (apiKey && String(apiKey).trim().length > 10) {
+      await prisma.setting.upsert({
         where: { key: 'google_places_api_key' },
+        update: { value: String(apiKey).trim() },
+        create: { key: 'google_places_api_key', value: String(apiKey).trim() },
       });
-      if (setting?.value) {
-        resolvedApiKey = setting.value;
-      }
     }
 
     const result = await executeLeadScrape({
       region: region.trim(),
       industry: industry.trim(),
-      apiKey: resolvedApiKey,
+      apiKey: resolvedPlacesKey || undefined,
+      serperApiKey: resolvedSerperKey || undefined,
       enrichEmails: Boolean(enrichEmails),
     });
 
     return NextResponse.json({
       success: true,
-      message: `Scrape complete: Found ${result.totalFound} companies, added ${result.newAdded} new records, enriched ${result.enrichedCount} corporate emails.`,
+      message:
+        result.totalFound > 0
+          ? `全球目录采集完成：共发现 ${result.totalFound} 家工程/建材企业，新增入库 ${result.newAdded} 条，官网补全企业邮箱 ${result.enrichedCount} 条。`
+          : '当前筛选词在免费开源目录暂未命中新公司，建议改用智能行业词库中的英文短词（如 HVAC / Insulation）或配置 Google Places / Serper Key 获取更全地图结果。',
       ...result,
     });
   } catch (error: any) {
     console.error('[API /leads/search] Error:', error);
-    return NextResponse.json({ error: error.message || 'Scraping task failed' }, { status: 500 });
+    return NextResponse.json(
+      { error: error.message || '采集任务执行失败' },
+      { status: 500 }
+    );
   }
 }

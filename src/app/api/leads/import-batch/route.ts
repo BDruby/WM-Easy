@@ -26,6 +26,7 @@ export async function POST(req: NextRequest) {
     }
 
     const result = await batchImportCommentLeads({
+      source: body.source ? String(body.source) : undefined,
       competitorName: body.competitorName ? String(body.competitorName) : undefined,
       competitorUrl: body.competitorUrl ? String(body.competitorUrl) : undefined,
       region: body.region ? String(body.region) : undefined,

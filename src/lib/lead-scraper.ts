@@ -1,11 +1,15 @@
 /**
- * Lead Generation & Google Maps / Places Lead Scraper with Website Email Enrichment
- * 
+ * Lead Generation & Global Business Directory Scraper with Website Email Enrichment
+ *
  * Capabilities:
- * 1. Mode A: Google Places API (High precision, returns official website, phone, address, rating)
- * 2. Mode B: OpenStreetMap / Nominatim & Public Business Directory (Free mode without API key)
- * 3. Deep Website Email Enrichment: Visits discovered company websites, crawls /contact & /about,
- *    extracts validated corporate emails (sales@, info@, contact@) and social links.
+ * 1. Google Places API / Serper Places (when API Key is configured)
+ * 2. Zero-Key Multi-Source Open Directory (`searchFreeOpenDirectory`):
+ *    - Nominatim + Photon Geocoding
+ *    - Photon B2B POI Search with expanded insulation/HVAC synonyms + OSM 0.6 tag hydration
+ *    - Overpass API (with proper User-Agent + Accept: application/json + multi-mirror failover)
+ *    - GLEIF Global Legal Entity Registry (official corporate directory)
+ * 3. Deep Website Email & Social Enrichment: crawls homepage, /contact & /about pages,
+ *    extracts validated corporate emails, phones, WhatsApp, Facebook Pages, and LinkedIn links.
  */
 
 import prisma from './prisma';
@@ -23,13 +27,28 @@ export interface DiscoveredLead {
   placeId?: string;
   socialLinks?: Record<string, string>;
   source: string;
+  notes?: string;
 }
+
+const APP_USER_AGENT = 'ArmorThermLeadFinder/1.0 (+https://www.armortherm.com)';
+const BROWSER_USER_AGENT =
+  'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0.0.0 Safari/537.36';
 
 // Regex to extract emails from webpage HTML & text
 const EMAIL_REGEX = /[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/gi;
 
-// Junk email domains and extensions to filter out
-const JUNK_EXTENSIONS = ['.png', '.jpg', '.jpeg', '.gif', '.svg', '.webp', '.css', '.js', '.woff', '.woff2'];
+const JUNK_EXTENSIONS = [
+  '.png',
+  '.jpg',
+  '.jpeg',
+  '.gif',
+  '.svg',
+  '.webp',
+  '.css',
+  '.js',
+  '.woff',
+  '.woff2',
+];
 const JUNK_DOMAINS = [
   'example.com',
   'sentry.io',
@@ -44,7 +63,8 @@ const JUNK_DOMAINS = [
   'wordpress.org',
   'bootstrap.com',
   'gravatar.com',
-  'w3.org'
+  'w3.org',
+  'openstreetmap.org',
 ];
 
 /**
@@ -54,17 +74,14 @@ export function sanitizeEmail(email: string): string | null {
   if (!email) return null;
   const clean = email.trim().toLowerCase().replace(/^mailto:/i, '').split('?')[0];
 
-  // Must match basic format
   if (!/^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/.test(clean)) {
     return null;
   }
 
-  // Check junk extensions
   for (const ext of JUNK_EXTENSIONS) {
     if (clean.endsWith(ext)) return null;
   }
 
-  // Check junk domains
   const domain = clean.split('@')[1];
   if (!domain || JUNK_DOMAINS.includes(domain)) {
     return null;
@@ -78,10 +95,33 @@ export function sanitizeEmail(email: string): string | null {
  */
 function scoreEmail(email: string): number {
   const prefix = email.split('@')[0].toLowerCase();
-  if (prefix.includes('sales') || prefix.includes('estimating') || prefix.includes('quote') || prefix.includes('bid')) return 100;
-  if (prefix.includes('info') || prefix.includes('contact') || prefix.includes('inquiry') || prefix.includes('office')) return 90;
-  if (prefix.includes('hello') || prefix.includes('support') || prefix.includes('admin') || prefix.includes('team')) return 80;
-  if (prefix.includes('noreply') || prefix.includes('no-reply') || prefix.includes('donotreply')) return 10;
+  if (
+    prefix.includes('sales') ||
+    prefix.includes('estimating') ||
+    prefix.includes('quote') ||
+    prefix.includes('bid')
+  )
+    return 100;
+  if (
+    prefix.includes('info') ||
+    prefix.includes('contact') ||
+    prefix.includes('inquiry') ||
+    prefix.includes('office')
+  )
+    return 90;
+  if (
+    prefix.includes('hello') ||
+    prefix.includes('support') ||
+    prefix.includes('admin') ||
+    prefix.includes('team')
+  )
+    return 80;
+  if (
+    prefix.includes('noreply') ||
+    prefix.includes('no-reply') ||
+    prefix.includes('donotreply')
+  )
+    return 10;
   return 50;
 }
 
@@ -113,7 +153,7 @@ export async function enrichLeadWithWebsite(websiteUrl: string): Promise<{
 
   const collectedEmails = new Set<string>();
 
-  const fetchPage = async (url: string, timeoutMs = 7000): Promise<string | null> => {
+  const fetchPage = async (url: string, timeoutMs = 6000): Promise<string | null> => {
     try {
       const controller = new AbortController();
       const timer = setTimeout(() => controller.abort(), timeoutMs);
@@ -121,8 +161,8 @@ export async function enrichLeadWithWebsite(websiteUrl: string): Promise<{
       const resp = await fetch(url, {
         signal: controller.signal,
         headers: {
-          'User-Agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0.0.0 Safari/537.36',
-          'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
+          'User-Agent': BROWSER_USER_AGENT,
+          Accept: 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
           'Accept-Language': 'en-US,en;q=0.9',
         },
         redirect: 'follow',
@@ -130,34 +170,27 @@ export async function enrichLeadWithWebsite(websiteUrl: string): Promise<{
       clearTimeout(timer);
 
       if (!resp.ok) return null;
-      const html = await resp.text();
-      return html;
+      return await resp.text();
     } catch {
       return null;
     }
   };
 
-  // 1. Fetch homepage
   const homeHtml = await fetchPage(normalizedUrl);
   if (!homeHtml) {
     return result;
   }
 
-  // Extract from homepage
   extractDataFromHtml(homeHtml, normalizedUrl, collectedEmails, result);
 
-  // 2. Discover Contact / About subpages from links
   const contactUrls = discoverSubpageUrls(homeHtml, normalizedUrl);
-
-  // Crawl up to 2 promising contact pages
   for (const contactUrl of contactUrls.slice(0, 2)) {
-    const subHtml = await fetchPage(contactUrl, 5000);
+    const subHtml = await fetchPage(contactUrl, 4500);
     if (subHtml) {
       extractDataFromHtml(subHtml, contactUrl, collectedEmails, result);
     }
   }
 
-  // Rank and pick the best email
   const emailList = Array.from(collectedEmails);
   result.allEmails = emailList;
   if (emailList.length > 0) {
@@ -168,14 +201,10 @@ export async function enrichLeadWithWebsite(websiteUrl: string): Promise<{
   return result;
 }
 
-/**
- * Helper to discover contact page URLs in HTML
- */
 function discoverSubpageUrls(html: string, baseUrl: string): string[] {
   const discovered: string[] = [];
   try {
     const baseObj = new URL(baseUrl);
-    // Match href attributes
     const hrefRegex = /href=["']([^"']+)["']/gi;
     let match;
     while ((match = hrefRegex.exec(html)) !== null) {
@@ -183,7 +212,11 @@ function discoverSubpageUrls(html: string, baseUrl: string): string[] {
       if (/contact|about|touch|reach-us|reach_us|support|team/i.test(href)) {
         try {
           const resolved = new URL(href, baseObj.origin).href;
-          if (resolved.startsWith(baseObj.origin) && !discovered.includes(resolved) && resolved !== baseUrl) {
+          if (
+            resolved.startsWith(baseObj.origin) &&
+            !discovered.includes(resolved) &&
+            resolved !== baseUrl
+          ) {
             discovered.push(resolved);
           }
         } catch {
@@ -197,16 +230,12 @@ function discoverSubpageUrls(html: string, baseUrl: string): string[] {
   return discovered;
 }
 
-/**
- * Extract emails, phones, and social links from HTML
- */
 function extractDataFromHtml(
   html: string,
   _currentUrl: string,
   collectedEmails: Set<string>,
   result: { phone?: string; socialLinks: Record<string, string> }
 ) {
-  // 1. Look for mailto: links
   const mailtoRegex = /mailto:([a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,})/gi;
   let match;
   while ((match = mailtoRegex.exec(html)) !== null) {
@@ -214,7 +243,6 @@ function extractDataFromHtml(
     if (valid) collectedEmails.add(valid);
   }
 
-  // 2. Look for regex emails in body
   const allEmailMatches = html.match(EMAIL_REGEX);
   if (allEmailMatches) {
     for (const raw of allEmailMatches) {
@@ -223,23 +251,24 @@ function extractDataFromHtml(
     }
   }
 
-  // 3. Extract phone if not found yet
   if (!result.phone) {
     const telMatch = /href=["']tel:([^"']+)["']/i.exec(html);
     if (telMatch && telMatch[1]) {
       result.phone = telMatch[1].replace(/[^\d+()-\s]/g, '').trim();
     } else {
-      // US or International phone regex (e.g. (949) 123-4567 or +1-949-123-4567)
-      const phoneRegex = /(?:\+?1[-.\s]?)?\(?[2-9]\d{2}\)?[-.\s]?\d{3}[-.\s]?\d{4}/;
+      const phoneRegex = /(?:\+?\d{1,3}[-.\s]?)?\(?[2-9]\d{2}\)?[-.\s]?\d{3}[-.\s]?\d{4}/;
       const bodyPhoneMatch = phoneRegex.exec(html);
       if (bodyPhoneMatch) {
-        result.phone = bodyPhoneMatch[0].trim();
+        const digits = bodyPhoneMatch[0].replace(/\D/g, '');
+        if (digits.length >= 8 && digits.length <= 15) {
+          result.phone = bodyPhoneMatch[0].trim();
+        }
       }
     }
   }
 
-  // 4. Extract Social Links (LinkedIn, Facebook, Instagram, Twitter/X)
-  const socialRegex = /href=["'](https?:\/\/(?:www\.)?(linkedin\.com\/(?:company|in)\/[^"'\s]+|facebook\.com\/[^"'\s]+|instagram\.com\/[^"'\s]+|twitter\.com\/[^"'\s]+|x\.com\/[^"'\s]+))["']/gi;
+  const socialRegex =
+    /href=["'](https?:\/\/(?:www\.)?(linkedin\.com\/(?:company|in)\/[^"'\s]+|facebook\.com\/(?!sharer|share\.php|tr\b|plugins)[^"'\s]+|instagram\.com\/[^"'\s]+|twitter\.com\/[^"'\s]+|x\.com\/[^"'\s]+|wa\.me\/[^"'\s]+))["']/gi;
   let socialMatch;
   while ((socialMatch = socialRegex.exec(html)) !== null) {
     const link = socialMatch[1];
@@ -247,11 +276,221 @@ function extractDataFromHtml(
     else if (link.includes('facebook.com')) result.socialLinks.facebook = link;
     else if (link.includes('instagram.com')) result.socialLinks.instagram = link;
     else if (link.includes('twitter.com') || link.includes('x.com')) result.socialLinks.twitter = link;
+    else if (link.includes('wa.me')) result.socialLinks.whatsapp = link;
   }
 }
 
 /**
- * Search Google Places API (Mode 1: Official & High Accuracy)
+ * Expand a high-level industry label into effective open-directory query terms.
+ */
+export function expandIndustryTerms(industry: string): string[] {
+  const raw = industry.trim();
+  const lower = raw.toLowerCase();
+  const terms = new Set<string>();
+
+  if (/hvac|air condition|chiller|duct|mep/.test(lower)) {
+    terms.add('HVAC');
+    terms.add('air conditioning');
+    terms.add('cooling');
+    terms.add('MEP');
+    terms.add('refrigeration');
+  }
+  if (/cold storage|refrigerat/.test(lower)) {
+    terms.add('refrigeration');
+    terms.add('cold storage');
+    terms.add('cooling');
+    terms.add('HVAC');
+  }
+  if (/insulat|glass wool|rock wool|thermal/.test(lower)) {
+    terms.add('insulation');
+    terms.add('thermal');
+    terms.add('building materials');
+    terms.add('construction');
+  }
+  if (/steel|curtain|facade|drywall|ceiling|building/.test(lower)) {
+    terms.add('building materials');
+    terms.add('steel structure');
+    terms.add('construction');
+    terms.add('insulation');
+  }
+  if (/distributor|wholesale|supply|trading/.test(lower)) {
+    terms.add('building materials');
+    terms.add('HVAC');
+    terms.add('insulation');
+    terms.add('hardware');
+  }
+  if (/industrial|oil|gas|epc|valve|steam|boiler/.test(lower)) {
+    terms.add('engineering');
+    terms.add('industrial');
+    terms.add('mechanical');
+    terms.add('insulation');
+  }
+  if (/acoustic|soundproof|interior|fit-out/.test(lower)) {
+    terms.add('acoustic');
+    terms.add('interior');
+    terms.add('soundproofing');
+  }
+
+  // Always include stripped core noun phrase if nothing matched or as primary
+  const simplified = raw
+    .replace(/\b(contractor|contracting|company|engineering|services|wholesale|supplier|solutions)\b/gi, '')
+    .trim();
+  if (simplified.length >= 2) {
+    terms.add(simplified);
+  }
+  if (raw.length >= 2 && raw.split(/\s+/).length <= 3) {
+    terms.add(raw);
+  }
+
+  if (terms.size === 0) {
+    terms.add(raw);
+    terms.add('HVAC');
+    terms.add('insulation');
+  }
+
+  return Array.from(terms).slice(0, 5);
+}
+
+interface GeoContext {
+  lat: number;
+  lon: number;
+  countryCode?: string;
+  bbox: [number, number, number, number]; // [west, south, east, north] for Photon
+  tightBox: [number, number, number, number]; // [south, west, north, east] for Overpass
+}
+
+/**
+ * Geocode region safely using Nominatim (with required User-Agent) + Photon fallback.
+ */
+export async function geocodeTargetRegion(region: string): Promise<GeoContext | null> {
+  // Strip noisy comma suffix if overly long
+  const candidates = [region.trim(), region.split(',')[0].trim()].filter(Boolean);
+
+  for (const q of candidates) {
+    try {
+      const ctrl = new AbortController();
+      const t = setTimeout(() => ctrl.abort(), 5000);
+      const geoUrl = `https://nominatim.openstreetmap.org/search?q=${encodeURIComponent(q)}&format=json&addressdetails=1&limit=1`;
+      const geoRes = await fetch(geoUrl, {
+        signal: ctrl.signal,
+        headers: { 'User-Agent': APP_USER_AGENT, Accept: 'application/json' },
+      });
+      clearTimeout(t);
+
+      if (geoRes.ok) {
+        const geoData = await geoRes.json();
+        if (Array.isArray(geoData) && geoData.length > 0) {
+          const item = geoData[0];
+          const lat = parseFloat(item.lat);
+          const lon = parseFloat(item.lon);
+          const cc = item.address?.country_code ? String(item.address.country_code).toUpperCase() : undefined;
+          if (!Number.isNaN(lat) && !Number.isNaN(lon)) {
+            const delta = 0.45;
+            return {
+              lat,
+              lon,
+              countryCode: cc,
+              bbox: [lon - delta, lat - delta, lon + delta, lat + delta],
+              tightBox: [lat - 0.22, lon - 0.22, lat + 0.22, lon + 0.22],
+            };
+          }
+        }
+      }
+    } catch {
+      // fall through to Photon
+    }
+
+    // Photon geocoder fallback
+    try {
+      const ctrl = new AbortController();
+      const t = setTimeout(() => ctrl.abort(), 5000);
+      const pRes = await fetch(
+        `https://photon.komoot.io/api/?q=${encodeURIComponent(q)}&limit=1`,
+        {
+          signal: ctrl.signal,
+          headers: { 'User-Agent': APP_USER_AGENT, Accept: 'application/json' },
+        }
+      );
+      clearTimeout(t);
+      if (pRes.ok) {
+        const pData = await pRes.json();
+        const feat = pData?.features?.[0];
+        if (feat?.geometry?.coordinates) {
+          const [lon, lat] = feat.geometry.coordinates;
+          const cc = feat.properties?.countrycode
+            ? String(feat.properties.countrycode).toUpperCase()
+            : undefined;
+          const delta = 0.45;
+          return {
+            lat,
+            lon,
+            countryCode: cc,
+            bbox: [lon - delta, lat - delta, lon + delta, lat + delta],
+            tightBox: [lat - 0.22, lon - 0.22, lat + 0.22, lon + 0.22],
+          };
+        }
+      }
+    } catch {
+      // try next candidate
+    }
+  }
+
+  return null;
+}
+
+const EXCLUDED_OSM_VALUES = new Set([
+  'house',
+  'apartments',
+  'residential',
+  'mosque',
+  'church',
+  'temple',
+  'school',
+  'university',
+  'kindergarten',
+  'restaurant',
+  'cafe',
+  'hotel',
+  'hostel',
+  'hospital',
+  'clinic',
+  'pharmacy',
+  'diplomatic',
+  'embassy',
+  'consulate',
+  'supermarket',
+  'bakery',
+  'beauty',
+  'hairdresser',
+  'bus_stop',
+  'parking',
+  'fuel',
+]);
+
+async function fetchOsmElementTags(
+  osmType: string,
+  osmId: number | string
+): Promise<Record<string, string>> {
+  const t = osmType === 'N' ? 'node' : osmType === 'W' ? 'way' : osmType === 'R' ? 'relation' : null;
+  if (!t || !osmId) return {};
+  try {
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), 3000);
+    const r = await fetch(`https://api.openstreetmap.org/api/0.6/${t}/${osmId}.json`, {
+      signal: ctrl.signal,
+      headers: { 'User-Agent': APP_USER_AGENT, Accept: 'application/json' },
+    });
+    clearTimeout(timer);
+    if (!r.ok) return {};
+    const j = await r.json();
+    return j?.elements?.[0]?.tags || {};
+  } catch {
+    return {};
+  }
+}
+
+/**
+ * Google Places API (Mode 1: Official & High Accuracy)
  */
 export async function searchGooglePlacesAPI(params: {
   region: string;
@@ -277,7 +516,6 @@ export async function searchGooglePlacesAPI(params: {
 
   const results = data.results || [];
 
-  // Fetch Place Details for top results to get website and phone
   for (const item of results.slice(0, 15)) {
     const placeId = item.place_id;
     let website = '';
@@ -291,7 +529,10 @@ export async function searchGooglePlacesAPI(params: {
           const detailData = await detailRes.json();
           if (detailData?.result) {
             website = detailData.result.website || '';
-            phone = detailData.result.formatted_phone_number || detailData.result.international_phone_number || '';
+            phone =
+              detailData.result.formatted_phone_number ||
+              detailData.result.international_phone_number ||
+              '';
           }
         }
       } catch (err) {
@@ -301,11 +542,11 @@ export async function searchGooglePlacesAPI(params: {
 
     leads.push({
       companyName: item.name,
-      industry: industry,
-      region: region,
+      industry,
+      region,
       address: item.formatted_address || '',
-      phone: phone,
-      website: website,
+      phone,
+      website,
       rating: item.rating || undefined,
       reviewCount: item.user_ratings_total || undefined,
       placeId: placeId || undefined,
@@ -317,8 +558,62 @@ export async function searchGooglePlacesAPI(params: {
 }
 
 /**
- * Free Mode: OpenStreetMap / Nominatim & Public Business Directory
- * No Google API Key required!
+ * Optional Serper.dev Google Places endpoint (`google.serper.dev/places`) when user configures Serper Key.
+ */
+async function searchSerperPlaces(params: {
+  region: string;
+  industry: string;
+  serperKey: string;
+}): Promise<DiscoveredLead[]> {
+  const { region, industry, serperKey } = params;
+  const leads: DiscoveredLead[] = [];
+  try {
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), 12000);
+    const resp = await fetch('https://google.serper.dev/places', {
+      method: 'POST',
+      signal: ctrl.signal,
+      headers: {
+        'X-API-KEY': serperKey.trim(),
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        q: `${industry} in ${region}`,
+        num: 20,
+      }),
+    });
+    clearTimeout(timer);
+    if (!resp.ok) return leads;
+
+    const data = await resp.json();
+    const places = Array.isArray(data?.places) ? data.places : [];
+    for (const p of places) {
+      if (!p?.title) continue;
+      leads.push({
+        companyName: String(p.title),
+        industry: p.category ? String(p.category) : industry,
+        region,
+        address: p.address ? String(p.address) : region,
+        phone: p.phoneNumber ? String(p.phoneNumber) : '',
+        website: p.website ? String(p.website) : '',
+        rating: typeof p.rating === 'number' ? p.rating : undefined,
+        reviewCount: typeof p.ratingCount === 'number' ? p.ratingCount : undefined,
+        placeId: p.cid ? `serper_${p.cid}` : undefined,
+        source: 'GOOGLE_PLACES',
+      });
+    }
+  } catch (err) {
+    console.warn('[LeadScraper] Serper Places query warning:', err);
+  }
+  return leads;
+}
+
+/**
+ * Zero-Key Multi-Source Open Directory:
+ * 1) Nominatim / Photon Geocoding
+ * 2) Photon B2B POI Search + OpenStreetMap 0.6 Tag Hydration
+ * 3) Focused Overpass API (craft/industrial/trade tags + required User-Agent/Accept headers)
+ * 4) GLEIF Global Corporate LEI Registry
  */
 export async function searchFreeOpenDirectory(params: {
   region: string;
@@ -326,148 +621,247 @@ export async function searchFreeOpenDirectory(params: {
 }): Promise<DiscoveredLead[]> {
   const { region, industry } = params;
   const leads: DiscoveredLead[] = [];
+  const seenKeys = new Set<string>();
+  const terms = expandIndustryTerms(industry);
+  const geo = await geocodeTargetRegion(region);
 
-  try {
-    // 1. Geocode the region with Nominatim to get bounding coordinates
-    const geoUrl = `https://nominatim.openstreetmap.org/search?q=${encodeURIComponent(region)}&format=json&limit=1`;
-    const geoRes = await fetch(geoUrl, {
-      headers: { 'User-Agent': 'ArmorTherm-LeadGen-Agent/1.0 (info@armortherm.com)' },
-    });
+  const addCandidate = (lead: DiscoveredLead) => {
+    const cleanName = (lead.companyName || '').trim();
+    if (!cleanName || cleanName.length < 2) return;
+    const dedupe = cleanName.toLowerCase();
+    if (seenKeys.has(dedupe)) return;
+    seenKeys.add(dedupe);
+    leads.push(lead);
+  };
 
-    let bbox: [number, number, number, number] | null = null;
-    if (geoRes.ok) {
-      const geoData = await geoRes.json();
-      if (geoData && geoData.length > 0) {
-        const item = geoData[0];
-        if (item.boundingbox) {
-          // [south, north, west, east]
-          bbox = [
-            parseFloat(item.boundingbox[0]),
-            parseFloat(item.boundingbox[2]),
-            parseFloat(item.boundingbox[1]),
-            parseFloat(item.boundingbox[3]),
-          ];
-        }
-      }
-    }
+  // Source 1: Photon B2B POI search within city bounding box + OSM 0.6 tag hydration
+  const photonCandidates: Array<{
+    name: string;
+    osmType: string;
+    osmId: number | string;
+    address: string;
+    osmValue: string;
+  }> = [];
 
-    // 2. Query Overpass API for craft, office, building, commercial or company
-    if (bbox) {
-      const [south, west, north, east] = bbox;
-      const overpassQuery = `
-        [out:json][timeout:15];
-        (
-          node["name"]["craft"](${south},${west},${north},${east});
-          node["name"]["office"](${south},${west},${north},${east});
-          node["name"]["industrial"](${south},${west},${north},${east});
-          node["name"]["commercial"](${south},${west},${north},${east});
-          way["name"]["craft"](${south},${west},${north},${east});
-          way["name"]["office"](${south},${west},${north},${east});
-        );
-        out body 25;
-      `;
+  await Promise.all(
+    terms.slice(0, 4).map(async (term) => {
+      try {
+        const ctrl = new AbortController();
+        const timer = setTimeout(() => ctrl.abort(), 5000);
+        const queryUrl = geo
+          ? `https://photon.komoot.io/api/?q=${encodeURIComponent(term)}&lat=${geo.lat}&lon=${geo.lon}&bbox=${geo.bbox.join(',')}&limit=10`
+          : `https://photon.komoot.io/api/?q=${encodeURIComponent(`${term} ${region.split(',')[0]}`)}&limit=10`;
 
-      const overpassRes = await fetch('https://overpass-api.de/api/interpreter', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-        body: `data=${encodeURIComponent(overpassQuery)}`,
-      });
+        const res = await fetch(queryUrl, {
+          signal: ctrl.signal,
+          headers: { 'User-Agent': APP_USER_AGENT, Accept: 'application/json' },
+        });
+        clearTimeout(timer);
+        if (!res.ok) return;
 
-      if (overpassRes.ok) {
-        const overpassData = await overpassRes.json();
-        const elements = overpassData.elements || [];
-
-        for (const el of elements) {
-          const tags = el.tags || {};
-          const name = tags.name;
-          if (!name) continue;
-
-          const website = tags.website || tags['contact:website'] || tags.url || '';
-          const phone = tags.phone || tags['contact:phone'] || '';
-          const street = tags['addr:street'] ? `${tags['addr:housenumber'] || ''} ${tags['addr:street']}` : '';
-          const city = tags['addr:city'] || region;
-          const address = [street, city].filter(Boolean).join(', ') || region;
-
-          leads.push({
-            companyName: name,
-            industry: tags.craft || tags.office || tags.trade || industry,
-            region: region,
-            address: address,
-            phone: phone,
-            website: website,
-            placeId: `osm_${el.id}`,
-            source: 'OPENSTREETMAP',
-          });
-
-          if (leads.length >= 20) break;
-        }
-      }
-    }
-  } catch (err) {
-    console.warn('[OpenDirectory] Failed to query OSM:', err);
-  }
-
-  // If OSM returned few or no results, query public web index fallback
-  if (leads.length < 5) {
-    try {
-      const publicSearchUrl = `https://html.duckduckgo.com/html/?q=${encodeURIComponent(`${industry} company ${region} official website`)}`;
-      const searchRes = await fetch(publicSearchUrl, {
-        headers: {
-          'User-Agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0.0.0 Safari/537.36',
-        },
-      });
-
-      if (searchRes.ok) {
-        const text = await searchRes.text();
-        const linkRegex = /<a class="result__url" href="([^"]+)"[^>]*>([^<]+)<\/a>/gi;
-        let match;
-        let count = 0;
-
-        while ((match = linkRegex.exec(text)) !== null && count < 10) {
-          let url = match[1].trim();
-          if (url.includes('uddg=')) {
-            const uddg = new URL('https:' + url).searchParams.get('uddg');
-            if (uddg) url = decodeURIComponent(uddg);
+        const data = await res.json();
+        const features = Array.isArray(data?.features) ? data.features : [];
+        for (const f of features) {
+          const p = f.properties || {};
+          const name = String(p.name || '').trim();
+          const osmKey = String(p.osm_key || '').toLowerCase();
+          const osmVal = String(p.osm_value || '').toLowerCase();
+          if (!name || name.length < 3) continue;
+          if (osmKey === 'highway' || osmKey === 'natural' || osmKey === 'waterway' || osmKey === 'place') {
+            continue;
+          }
+          if (
+            EXCLUDED_OSM_VALUES.has(osmVal) &&
+            !/hvac|air|cool|insulat|mep|contract|engineer|trade|supply|llc|ltd|inc/i.test(name)
+          ) {
+            continue;
           }
 
-          if (url.startsWith('http') && !url.includes('duckduckgo.com') && !url.includes('yelp.com') && !url.includes('facebook.com')) {
-            try {
-              const urlObj = new URL(url);
-              const domainName = urlObj.hostname.replace(/^www\./, '');
-              const cleanTitle = domainName.split('.')[0].replace(/[-_]/g, ' ').toUpperCase();
+          const addr = [p.street, p.district, p.city || region, p.country]
+            .filter(Boolean)
+            .join(', ');
 
-              leads.push({
-                companyName: `${cleanTitle} (${industry})`,
-                industry: industry,
-                region: region,
-                address: `${region}, United States`,
-                website: `${urlObj.protocol}//${urlObj.hostname}`,
-                placeId: `web_${Buffer.from(urlObj.hostname).toString('hex').slice(0, 16)}`,
-                source: 'PUBLIC_SEARCH',
-              });
-              count++;
-            } catch {
-              // Ignore
+          photonCandidates.push({
+            name,
+            osmType: p.osm_type,
+            osmId: p.osm_id,
+            address: addr || region,
+            osmValue: osmVal,
+          });
+        }
+      } catch {
+        // non-fatal
+      }
+    })
+  );
+
+  // Hydrate top 15 Photon hits with full OpenStreetMap tags (website, phone, email, facebook)
+  const uniquePhoton = photonCandidates.filter((item, index, arr) => {
+    const key = `${item.osmType}_${item.osmId}`;
+    return arr.findIndex((x) => `${x.osmType}_${x.osmId}` === key) === index;
+  });
+
+  for (let i = 0; i < Math.min(uniquePhoton.length, 15); i += 5) {
+    const slice = uniquePhoton.slice(i, i + 5);
+    await Promise.all(
+      slice.map(async (item) => {
+        const tags = await fetchOsmElementTags(item.osmType, item.osmId);
+        const website = tags.website || tags['contact:website'] || tags.url || '';
+        const phone = tags.phone || tags['contact:phone'] || '';
+        const email = sanitizeEmail(tags.email || tags['contact:email'] || '') || undefined;
+        const fbLink = tags['contact:facebook'] || tags.facebook || '';
+        const socialLinks: Record<string, string> = {};
+        if (fbLink && fbLink.includes('facebook.com')) {
+          socialLinks.facebook = fbLink;
+        }
+
+        addCandidate({
+          companyName: item.name,
+          industry: tags.craft || tags.office || item.osmValue || industry,
+          region,
+          address: item.address,
+          phone,
+          website,
+          email,
+          placeId: `osm_${item.osmType}_${item.osmId}`,
+          socialLinks: Object.keys(socialLinks).length > 0 ? socialLinks : undefined,
+          source: 'OPENSTREETMAP',
+        });
+      })
+    );
+  }
+
+  // Source 2: Fast indexed Overpass B2B craft/trade query (4s timeout, only if needed) + Source 3 GLEIF in parallel
+  const secondaryTasks: Promise<void>[] = [];
+
+  if (geo && leads.length < 10) {
+    secondaryTasks.push(
+      (async () => {
+        const [south, west, north, east] = geo.tightBox;
+        const overpassQuery = `[out:json][timeout:4];
+(
+  nwr["craft"~"hvac|plumber|metal_construction|roofer|insulation"](${south},${west},${north},${east});
+  nwr["shop"~"trade|hardware|building_materials|hvac"](${south},${west},${north},${east});
+);
+out tags center 20;`;
+        try {
+          const ctrl = new AbortController();
+          const timer = setTimeout(() => ctrl.abort(), 4500);
+          const overpassRes = await fetch('https://overpass-api.de/api/interpreter', {
+            method: 'POST',
+            signal: ctrl.signal,
+            headers: {
+              'Content-Type': 'application/x-www-form-urlencoded',
+              Accept: 'application/json',
+              'User-Agent': APP_USER_AGENT,
+            },
+            body: `data=${encodeURIComponent(overpassQuery)}`,
+          });
+          clearTimeout(timer);
+          if (overpassRes.ok) {
+            const text = await overpassRes.text();
+            if (text.trim().startsWith('{')) {
+              const overpassData = JSON.parse(text);
+              for (const el of overpassData.elements || []) {
+                const tags = el.tags || {};
+                const name = String(tags.name || '').trim();
+                if (!name) continue;
+                const website = tags.website || tags['contact:website'] || tags.url || '';
+                const phone = tags.phone || tags['contact:phone'] || '';
+                const email = sanitizeEmail(tags.email || tags['contact:email'] || '') || undefined;
+                const fb = tags['contact:facebook'] || tags.facebook || '';
+                const addr =
+                  [tags['addr:street'], tags['addr:city'] || region].filter(Boolean).join(', ') ||
+                  region;
+
+                addCandidate({
+                  companyName: name,
+                  industry: tags.craft || tags.shop || industry,
+                  region,
+                  address: addr,
+                  phone,
+                  website,
+                  email,
+                  placeId: `osm_${el.type || 'n'}_${el.id}`,
+                  socialLinks: fb && fb.includes('facebook.com') ? { facebook: fb } : undefined,
+                  source: 'OPENSTREETMAP',
+                });
+              }
             }
           }
+        } catch {
+          // non-fatal timeout
         }
-      }
-    } catch (err) {
-      console.warn('[PublicSearch] Fallback failed:', err);
-    }
+      })()
+    );
   }
 
-  return leads;
+  // Source 3: GLEIF Global Legal Entity Corporate Directory (by target country + industry keyword)
+  if (leads.length < 18) {
+    secondaryTasks.push(
+      (async () => {
+        const searchKw = terms[0] || 'HVAC';
+        try {
+          const ctrl = new AbortController();
+          const timer = setTimeout(() => ctrl.abort(), 4500);
+          const ccFilter = geo?.countryCode
+            ? `filter[entity.legalAddress.country]=${geo.countryCode}&`
+            : '';
+          const gleifUrl = `https://api.gleif.org/api/v1/lei-records?${ccFilter}filter[entity.legalName]=${encodeURIComponent(searchKw)}&page[size]=10`;
+          const gRes = await fetch(gleifUrl, {
+            signal: ctrl.signal,
+            headers: { Accept: 'application/vnd.api+json', 'User-Agent': APP_USER_AGENT },
+          });
+          clearTimeout(timer);
+          if (gRes.ok) {
+            const gData = await gRes.json();
+            for (const rec of gData?.data || []) {
+              const entity = rec?.attributes?.entity;
+              const legalName = entity?.legalName?.name;
+              if (!legalName) continue;
+              const addrObj = entity?.legalAddress || {};
+              const addrLine = [
+                ...(Array.isArray(addrObj.addressLines) ? addrObj.addressLines : []),
+                addrObj.city,
+                addrObj.country,
+              ]
+                .filter(Boolean)
+                .join(', ');
+
+              addCandidate({
+                companyName: legalName,
+                industry,
+                region: addrObj.city ? `${addrObj.city}, ${addrObj.country || ''}`.trim() : region,
+                address: addrLine || region,
+                placeId: `gleif_${rec.id}`,
+                source: 'GLEIF_REGISTRY',
+                notes: `GLEIF LEI 官方注册企业 (${rec.id})`,
+              });
+            }
+          }
+        } catch {
+          // non-fatal
+        }
+      })()
+    );
+  }
+
+  if (secondaryTasks.length > 0) {
+    await Promise.all(secondaryTasks);
+  }
+
+  return leads.slice(0, 25);
 }
 
 /**
  * Main Crawler Orchestrator:
- * Search places -> Enrich websites for emails -> Save into PostgreSQL database
+ * Search places -> Enrich websites for emails & social links -> Save into PostgreSQL database
  */
 export async function executeLeadScrape(params: {
   region: string;
   industry: string;
   apiKey?: string;
+  serperApiKey?: string;
   enrichEmails?: boolean;
 }): Promise<{
   totalFound: number;
@@ -475,11 +869,11 @@ export async function executeLeadScrape(params: {
   enrichedCount: number;
   leads: any[];
 }> {
-  const { region, industry, apiKey, enrichEmails = true } = params;
+  const { region, industry, apiKey, serperApiKey, enrichEmails = true } = params;
 
   let rawLeads: DiscoveredLead[] = [];
 
-  // Step 1: Discover places
+  // Priority 1: Google Places API if key provided
   if (apiKey && apiKey.trim().length > 10) {
     try {
       rawLeads = await searchGooglePlacesAPI({
@@ -488,10 +882,24 @@ export async function executeLeadScrape(params: {
         apiKey: apiKey.trim(),
       });
     } catch (err) {
-      console.warn('[LeadScraper] Google Places API failed, falling back to Free Open Directory:', err);
-      rawLeads = await searchFreeOpenDirectory({ region, industry });
+      console.warn(
+        '[LeadScraper] Google Places API failed, falling back to Serper / Free Open Directory:',
+        err
+      );
     }
-  } else {
+  }
+
+  // Priority 2: Serper Google Places if configured
+  if (rawLeads.length === 0 && serperApiKey && serperApiKey.trim().length > 10) {
+    rawLeads = await searchSerperPlaces({
+      region,
+      industry,
+      serperKey: serperApiKey.trim(),
+    });
+  }
+
+  // Priority 3: Zero-key Multi-Source Open Directory (Photon + OSM + Overpass + GLEIF)
+  if (rawLeads.length === 0) {
     rawLeads = await searchFreeOpenDirectory({ region, industry });
   }
 
@@ -504,10 +912,10 @@ export async function executeLeadScrape(params: {
     };
   }
 
-  // Step 2: Enrich with company website emails concurrently (in small batches to prevent timeout)
+  // Enrich with company website emails concurrently
   let enrichedCount = 0;
   if (enrichEmails) {
-    const batchSize = 3;
+    const batchSize = 4;
     for (let i = 0; i < rawLeads.length; i += batchSize) {
       const batch = rawLeads.slice(i, i + batchSize);
       await Promise.all(
@@ -515,7 +923,7 @@ export async function executeLeadScrape(params: {
           if (lead.website) {
             try {
               const enrichment = await enrichLeadWithWebsite(lead.website);
-              if (enrichment.email) {
+              if (enrichment.email && !lead.email) {
                 lead.email = enrichment.email;
                 enrichedCount++;
               }
@@ -523,7 +931,10 @@ export async function executeLeadScrape(params: {
                 lead.phone = enrichment.phone;
               }
               if (Object.keys(enrichment.socialLinks).length > 0) {
-                lead.socialLinks = enrichment.socialLinks;
+                lead.socialLinks = {
+                  ...(lead.socialLinks || {}),
+                  ...enrichment.socialLinks,
+                };
               }
             } catch (err) {
               console.warn(`[LeadScraper] Failed to enrich website ${lead.website}:`, err);
@@ -534,7 +945,7 @@ export async function executeLeadScrape(params: {
     }
   }
 
-  // Step 3: Save to Database (Upsert based on placeId or companyName+region)
+  // Save to Database
   let newAdded = 0;
   const savedLeads = [];
 
@@ -550,13 +961,23 @@ export async function executeLeadScrape(params: {
       if (!existing) {
         existing = await prisma.marketingLead.findFirst({
           where: {
-            companyName: lead.companyName,
-            region: lead.region,
+            companyName: { equals: lead.companyName, mode: 'insensitive' },
+            region: { contains: region.split(',')[0].trim(), mode: 'insensitive' },
           },
         });
       }
 
       if (existing) {
+        let prevSocial: Record<string, string> = {};
+        try {
+          prevSocial = existing.socialLinks ? JSON.parse(existing.socialLinks) : {};
+        } catch {
+          prevSocial = {};
+        }
+        const mergedSocial = lead.socialLinks
+          ? JSON.stringify({ ...prevSocial, ...lead.socialLinks })
+          : existing.socialLinks;
+
         const updated = await prisma.marketingLead.update({
           where: { id: existing.id },
           data: {
@@ -566,7 +987,8 @@ export async function executeLeadScrape(params: {
             address: lead.address || existing.address,
             rating: lead.rating ?? existing.rating,
             reviewCount: lead.reviewCount ?? existing.reviewCount,
-            socialLinks: lead.socialLinks ? JSON.stringify(lead.socialLinks) : existing.socialLinks,
+            socialLinks: mergedSocial,
+            notes: existing.notes || lead.notes || null,
           },
         });
         savedLeads.push(updated);
@@ -582,10 +1004,11 @@ export async function executeLeadScrape(params: {
             email: lead.email || null,
             rating: lead.rating ?? null,
             reviewCount: lead.reviewCount ?? null,
-            source: lead.source || 'GOOGLE_PLACES',
+            source: lead.source || 'OPENSTREETMAP',
             placeId: lead.placeId || undefined,
             status: 'PENDING',
             socialLinks: lead.socialLinks ? JSON.stringify(lead.socialLinks) : null,
+            notes: lead.notes || null,
           },
         });
         savedLeads.push(created);

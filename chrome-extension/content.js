@@ -305,6 +305,151 @@
     };
   }
 
+  const EXCLUDED_FB_PATHS = new Set([
+    'posts',
+    'videos',
+    'photos',
+    'watch',
+    'reel',
+    'reels',
+    'sharer',
+    'sharer.php',
+    'share.php',
+    'login',
+    'login.php',
+    'help',
+    'policies',
+    'privacy',
+    'marketplace',
+    'events',
+    'gaming',
+    'groups',
+    'hashtag',
+    'search',
+    'dialog',
+    'plugins',
+    'tr',
+    'ads',
+    'business',
+    'profile.php',
+  ]);
+
+  function canonicalizeFbPageUrl(rawHref) {
+    if (!rawHref) return '';
+    try {
+      const u = new URL(rawHref, window.location.origin);
+      if (!u.hostname.toLowerCase().includes('facebook.com')) return '';
+      if (u.pathname.toLowerCase().includes('profile.php')) {
+        const id = u.searchParams.get('id');
+        return id && /^\d+$/.test(id) ? `https://www.facebook.com/profile.php?id=${id}` : '';
+      }
+      const segs = u.pathname.split('/').map((s) => s.trim()).filter(Boolean);
+      if (segs.length === 0) return '';
+      if (segs[0].toLowerCase() === 'p' && segs[1]) {
+        return `https://www.facebook.com/p/${segs[1]}`;
+      }
+      const first = segs[0];
+      if (EXCLUDED_FB_PATHS.has(first.toLowerCase()) || first.length < 2) return '';
+      return `https://www.facebook.com/${first}`;
+    } catch {
+      return '';
+    }
+  }
+
+  function extractSearchResultFbPages() {
+    const host = window.location.hostname.toLowerCase();
+    const results = [];
+    const seenUrls = new Set();
+
+    if (host.includes('google.')) {
+      const anchors = Array.from(document.querySelectorAll('a[href*="facebook.com"]'));
+      for (const a of anchors) {
+        let href = a.getAttribute('href') || '';
+        if (href.startsWith('/url?')) {
+          try {
+            const target = new URL(href, window.location.origin).searchParams.get('q') || new URL(href, window.location.origin).searchParams.get('url');
+            if (target) href = target;
+          } catch {}
+        }
+        const canonical = canonicalizeFbPageUrl(href);
+        if (!canonical || seenUrls.has(canonical.toLowerCase())) continue;
+
+        const h3 = a.querySelector('h3') || a.closest('div')?.querySelector('h3');
+        const rawTitle = (h3?.innerText || a.innerText || '').trim();
+        const title = rawTitle
+          .replace(/\s*[-|–—]\s*Facebook.*$/i, '')
+          .replace(/\s*\|\s*Home\s*$/i, '')
+          .replace(/^Facebook\s*[-|:]\s*/i, '')
+          .replace(/https?:\/\/[^\s]+/gi, '')
+          .trim();
+
+        if (!title || title.length < 2) continue;
+        seenUrls.add(canonical.toLowerCase());
+
+        const card = a.closest('div.MjjYud, div.g, div[data-hveid]') || a.parentElement?.parentElement;
+        const snippet = (card?.innerText || '').replace(/\s+/g, ' ').trim().slice(0, 360);
+        const email = (snippet.match(EMAIL_REGEX) || [])[0] || '';
+        const phoneMatch = (snippet.match(PHONE_REGEX) || []).find((p) => {
+          const d = p.replace(/\D/g, '');
+          return d.length >= 8 && d.length <= 15;
+        });
+
+        results.push({
+          authorName: title.slice(0, 90),
+          profileUrl: canonical,
+          commentText: snippet,
+          email,
+          phone: phoneMatch ? phoneMatch.trim() : '',
+        });
+        if (results.length >= 30) break;
+      }
+    } else if (host.includes('facebook.com')) {
+      const main = document.querySelector('[role="main"]') || document.body;
+      const cards = Array.from(main.querySelectorAll('[role="article"], a[href*="facebook.com/"], a[href^="/"]'));
+      for (const el of cards) {
+        const anchor = el.tagName === 'A' ? el : el.querySelector('a[href]');
+        if (!anchor) continue;
+        const href = anchor.getAttribute('href') || '';
+        if (/\/(search|posts|watch|reel|groups|events|marketplace|hashtag|login)\b/i.test(href)) continue;
+
+        const canonical = canonicalizeFbPageUrl(href);
+        if (!canonical || seenUrls.has(canonical.toLowerCase())) continue;
+
+        const rawName = (anchor.innerText || anchor.getAttribute('aria-label') || '')
+          .split('\n')[0]
+          .trim();
+        if (
+          !rawName ||
+          rawName.length < 2 ||
+          rawName.length > 90 ||
+          /^(follow|like|message|add friend|see more|view|关注|发消息|赞)$/i.test(rawName)
+        ) {
+          continue;
+        }
+
+        seenUrls.add(canonical.toLowerCase());
+        const container = anchor.closest('[role="article"]') || anchor.parentElement?.parentElement?.parentElement;
+        const snippet = (container?.innerText || '').replace(/\s+/g, ' ').trim().slice(0, 320);
+        const email = (snippet.match(EMAIL_REGEX) || [])[0] || '';
+        const phoneMatch = (snippet.match(PHONE_REGEX) || []).find((p) => {
+          const d = p.replace(/\D/g, '');
+          return d.length >= 8 && d.length <= 15;
+        });
+
+        results.push({
+          authorName: rawName,
+          profileUrl: canonical,
+          commentText: snippet,
+          email,
+          phone: phoneMatch ? phoneMatch.trim() : '',
+        });
+        if (results.length >= 30) break;
+      }
+    }
+
+    return { results, url: window.location.href };
+  }
+
   chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
     if (message?.type === 'EXTRACT_PAGE_LEAD') {
       try {
@@ -312,6 +457,16 @@
         sendResponse({ ok: true, data });
       } catch (err) {
         sendResponse({ ok: false, error: err?.message || 'Extract failed' });
+      }
+      return false;
+    }
+
+    if (message?.type === 'EXTRACT_SEARCH_FB_PAGES') {
+      try {
+        const data = extractSearchResultFbPages();
+        sendResponse({ ok: true, data });
+      } catch (err) {
+        sendResponse({ ok: false, error: err?.message || 'Search extract failed' });
       }
       return false;
     }
