@@ -206,6 +206,105 @@
     return { ok: true };
   }
 
+  function extractVisiblePostComments() {
+    const competitorName = pickBestCompanyName();
+    const competitorUrl = window.location.href.split('?')[0];
+
+    // Prefer open post modal/dialog if present, otherwise scan main feed
+    const root =
+      document.querySelector('[role="dialog"]') ||
+      document.querySelector('[role="main"]') ||
+      document.body;
+
+    // Facebook marks comment blocks as role="article" with aria-label containing Comment / Reply / 评论 / 回复
+    const allArticles = Array.from(root.querySelectorAll('[role="article"]'));
+    const commentNodes = allArticles.filter((el) => {
+      const label = (el.getAttribute('aria-label') || '').toLowerCase();
+      return (
+        label.includes('comment') ||
+        label.includes('reply') ||
+        label.includes('评论') ||
+        label.includes('回复') ||
+        // Fallback: nested article inside another article is almost always a comment
+        Boolean(el.parentElement?.closest('[role="article"]'))
+      );
+    });
+
+    const comments = [];
+    const seenKeys = new Set();
+
+    for (const node of commentNodes) {
+      // Find commenter profile link
+      const links = Array.from(node.querySelectorAll('a[href]'));
+      let authorName = '';
+      let profileUrl = '';
+
+      for (const a of links) {
+        const href = a.getAttribute('href') || '';
+        const text = (a.innerText || '').trim().replace(/\s+/g, ' ');
+        if (!text || text.length < 2 || text.length > 60) continue;
+        if (/^(like|reply|share|follow|author|top fan|赞|回复|分享|关注|作者|\d+[hmwd])$/i.test(text)) {
+          continue;
+        }
+        if (/\/(hashtag|posts|photos|videos|watch|reel|groups\/[^/]+\/posts)/i.test(href)) {
+          continue;
+        }
+        authorName = text;
+        try {
+          const u = new URL(href, window.location.origin);
+          if (u.pathname.includes('profile.php') && u.searchParams.get('id')) {
+            profileUrl = `https://www.facebook.com/profile.php?id=${u.searchParams.get('id')}`;
+          } else {
+            profileUrl = `${u.origin}${u.pathname}`.replace(/\/+$/, '');
+          }
+        } catch {
+          profileUrl = '';
+        }
+        break;
+      }
+
+      if (!authorName) continue;
+      if (competitorName && authorName.toLowerCase() === competitorName.toLowerCase()) continue;
+
+      // Extract comment body text from dir="auto" blocks excluding author name
+      const textBlocks = Array.from(node.querySelectorAll('div[dir="auto"], span[dir="auto"]'))
+        .map((el) => (el.innerText || '').trim())
+        .filter((t) => t.length >= 2 && t !== authorName);
+
+      const commentText = Array.from(new Set(textBlocks)).join(' ').replace(/\s+/g, ' ').trim();
+      if (!commentText || commentText.length < 2) continue;
+
+      const dedupeKey = `${authorName.toLowerCase()}::${commentText.slice(0, 60).toLowerCase()}`;
+      if (seenKeys.has(dedupeKey)) continue;
+      seenKeys.add(dedupeKey);
+
+      const emailMatches = commentText.match(EMAIL_REGEX) || [];
+      const phoneMatches = commentText.match(PHONE_REGEX) || [];
+      const email = emailMatches[0] || '';
+      const phone =
+        phoneMatches.find((p) => {
+          const digits = p.replace(/\D/g, '');
+          return digits.length >= 8 && digits.length <= 15;
+        }) || '';
+
+      comments.push({
+        authorName,
+        profileUrl,
+        commentText: commentText.slice(0, 400),
+        email,
+        phone,
+      });
+
+      if (comments.length >= 35) break;
+    }
+
+    return {
+      competitorName,
+      competitorUrl,
+      comments,
+    };
+  }
+
   chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
     if (message?.type === 'EXTRACT_PAGE_LEAD') {
       try {
@@ -213,6 +312,16 @@
         sendResponse({ ok: true, data });
       } catch (err) {
         sendResponse({ ok: false, error: err?.message || 'Extract failed' });
+      }
+      return false;
+    }
+
+    if (message?.type === 'EXTRACT_POST_COMMENTS') {
+      try {
+        const data = extractVisiblePostComments();
+        sendResponse({ ok: true, data });
+      } catch (err) {
+        sendResponse({ ok: false, error: err?.message || 'Comment extraction failed' });
       }
       return false;
     }

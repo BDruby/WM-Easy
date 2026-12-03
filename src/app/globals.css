@@ -188,14 +188,28 @@ body {
 }
 
 .admin-v2-shell .bg-slate-950,
+.admin-v2-shell .bg-slate-950\/50,
 .admin-v2-shell .bg-slate-950\/60,
+.admin-v2-shell .bg-slate-950\/70,
 .admin-v2-shell .bg-slate-950\/80,
+.admin-v2-shell .bg-slate-950\/90,
 .admin-v2-shell .bg-slate-900,
 .admin-v2-shell .bg-slate-900\/90,
 .admin-v2-shell .bg-slate-900\/80,
+.admin-v2-shell .bg-slate-900\/70,
 .admin-v2-shell .bg-slate-900\/60,
+.admin-v2-shell .bg-slate-900\/50,
 .admin-v2-shell .bg-slate-900\/40 {
   background-color: #F6F5F1 !important;
+}
+
+.admin-v2-shell thead tr {
+  background-color: #ECEAE4 !important;
+  color: #16181A !important;
+}
+
+.admin-v2-shell thead th {
+  color: #16181A !important;
 }
 
 .admin-v2-shell .bg-slate-800,

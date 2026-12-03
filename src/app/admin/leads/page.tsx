@@ -27,10 +27,13 @@ import {
   Info,
   MessageCircle,
   Chrome,
-  Radar
+  Radar,
+  MessageSquareText
 } from 'lucide-react';
 import LeadIcebreakerModal from '@/components/admin/LeadIcebreakerModal';
 import FbCopilotConfigCard from '@/components/admin/FbCopilotConfigCard';
+import SmartRegionPicker from '@/components/admin/SmartRegionPicker';
+import CompetitorCommentPanel from '@/components/admin/CompetitorCommentPanel';
 
 interface Lead {
   id: string;
@@ -87,8 +90,8 @@ export default function AdminLeadsPage() {
   const [searchQuery, setSearchQuery] = useState('');
 
   // Engine Tab & Scraping State
-  const [radarTab, setRadarTab] = useState<'facebook_public' | 'places' | 'extension'>('facebook_public');
-  const [scrapeRegion, setScrapeRegion] = useState('Dubai');
+  const [radarTab, setRadarTab] = useState<'facebook_public' | 'competitor' | 'extension' | 'places'>('facebook_public');
+  const [scrapeRegion, setScrapeRegion] = useState('Dubai, UAE');
   const [scrapeIndustry, setScrapeIndustry] = useState('HVAC Contractor');
   const [fbExtraKeywords, setFbExtraKeywords] = useState('insulation OR duct OR MEP');
   const [apiKey, setApiKey] = useState('');
@@ -438,7 +441,22 @@ Web: <a href="https://armortherm.com">www.armortherm.com</a></p>`);
               }`}
             >
               <Radar className="w-3.5 h-3.5" />
-              Facebook 公网雷达（D 引擎 · 零封号）
+              Facebook 公网雷达（D 引擎）
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setRadarTab('competitor');
+                setScrapeMessage(null);
+              }}
+              className={`px-3.5 py-2 rounded text-xs font-semibold flex items-center gap-1.5 border transition ${
+                radarTab === 'competitor'
+                  ? 'bg-terracotta text-white border-terracotta'
+                  : 'bg-surface text-ink border-rule hover:border-ink'
+              }`}
+            >
+              <MessageSquareText className="w-3.5 h-3.5" />
+              同行评论区截流（AI 找同行）
             </button>
             <button
               type="button"
@@ -453,7 +471,7 @@ Web: <a href="https://armortherm.com">www.armortherm.com</a></p>`);
               }`}
             >
               <Chrome className="w-3.5 h-3.5" />
-              Chrome 侧边栏插件（C 引擎配置）
+              Chrome 侧边栏插件（C 引擎）
             </button>
             <button
               type="button"
@@ -468,35 +486,37 @@ Web: <a href="https://armortherm.com">www.armortherm.com</a></p>`);
               }`}
             >
               <Search className="w-3.5 h-3.5" />
-              全球地图与商业目录采集
+              全球地图目录采集
             </button>
           </div>
           <span className="text-[11px] text-graphite flex items-center gap-1">
             <Info className="w-3.5 h-3.5 text-terracotta" />
             {radarTab === 'facebook_public'
               ? '不登录 FB 账号，通过公开索引批量发现行业商业主页并自动打 ICP 意向分'
-              : radarTab === 'extension'
-                ? '配合 Chrome 右侧边栏，浏览 FB 主页/群组时一键深挖入库与生成破冰语'
-                : '支持欧美、中东、东南亚等任意城市与工程关键词'}
+              : radarTab === 'competitor'
+                ? 'AI 精准匹配全球与区域同行主页，过滤水军评论后一键批量采集意向买家'
+                : radarTab === 'extension'
+                  ? '配合 Chrome 右侧边栏，浏览 FB 主页/同行评论区时一键深挖入库与生成破冰语'
+                  : '支持欧美、中东、东南亚等任意城市与工程关键词'}
           </span>
         </div>
 
         {radarTab === 'extension' ? (
           <FbCopilotConfigCard />
+        ) : radarTab === 'competitor' ? (
+          <CompetitorCommentPanel onImported={() => fetchLeads(1)} />
         ) : (
           <>
             <form onSubmit={handleStartScrape} className="grid grid-cols-1 md:grid-cols-4 gap-4 text-xs">
               <div>
-                <label className="block text-ink font-semibold mb-1 flex items-center gap-1">
-                  <MapPin className="w-3 h-3 text-terracotta" /> 目标城市 / 区域 *
-                </label>
-                <input
-                  type="text"
-                  required
+                <SmartRegionPicker
                   value={scrapeRegion}
-                  onChange={(e) => setScrapeRegion(e.target.value)}
-                  placeholder="例如：Dubai, Munich, Houston"
-                  className="w-full px-3 py-2"
+                  onChange={(newRegion, suggestedIndustry) => {
+                    setScrapeRegion(newRegion);
+                    if (suggestedIndustry) {
+                      setScrapeIndustry(suggestedIndustry);
+                    }
+                  }}
                 />
               </div>
 
@@ -661,6 +681,7 @@ Web: <a href="https://armortherm.com">www.armortherm.com</a></p>`);
           >
             <option value="">全部来源 (All Sources)</option>
             <option value="FACEBOOK_ALL">Facebook 全部线索</option>
+            <option value="FACEBOOK_COMMENT">FB 同行评论区截流</option>
             <option value="FACEBOOK_EXTENSION">FB 侧边栏插件 (C 引擎)</option>
             <option value="FACEBOOK_PUBLIC">FB 公网雷达 (D 引擎)</option>
             <option value="GOOGLE_PLACES">Google Places</option>
@@ -699,30 +720,30 @@ Web: <a href="https://armortherm.com">www.armortherm.com</a></p>`);
       </div>
 
       {/* Leads Table */}
-      <div className="glass-panel rounded-2xl border border-slate-800 overflow-hidden">
+      <div className="bg-surface rounded border border-rule overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full text-left border-collapse text-xs">
             <thead>
-              <tr className="border-b border-slate-800 bg-slate-950/70 text-slate-400">
+              <tr className="border-b border-rule bg-wash text-ink">
                 <th className="py-3 px-4 w-10">
-                  <button onClick={toggleSelectAll} className="flex items-center text-slate-400 hover:text-white">
+                  <button onClick={toggleSelectAll} className="flex items-center text-ink hover:text-terracotta">
                     {leads.length > 0 && selectedIds.length === leads.length ? (
-                      <CheckSquare className="w-4 h-4 text-brand-accent" />
+                      <CheckSquare className="w-4 h-4 text-terracotta" />
                     ) : (
                       <Square className="w-4 h-4" />
                     )}
                   </button>
                 </th>
-                <th className="py-3 px-4 font-semibold">Company & Category</th>
-                <th className="py-3 px-4 font-semibold">Location & Address</th>
-                <th className="py-3 px-4 font-semibold">Phone / WhatsApp</th>
-                <th className="py-3 px-4 font-semibold">Official Website</th>
-                <th className="py-3 px-4 font-semibold">Discovered Email</th>
-                <th className="py-3 px-4 font-semibold">Outreach Status</th>
-                <th className="py-3 px-4 font-semibold text-right">Actions</th>
+                <th className="py-3 px-4 font-bold text-ink">公司 / 买家名称与标签</th>
+                <th className="py-3 px-4 font-bold text-ink">地区与需求摘要</th>
+                <th className="py-3 px-4 font-bold text-ink">电话 / WhatsApp</th>
+                <th className="py-3 px-4 font-bold text-ink">官网 / FB 主页</th>
+                <th className="py-3 px-4 font-bold text-ink">企业邮箱</th>
+                <th className="py-3 px-4 font-bold text-ink">跟进状态</th>
+                <th className="py-3 px-4 font-bold text-ink text-right">快捷操作</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-800/60 text-slate-300">
+            <tbody className="divide-y divide-rule text-ink">
               {loading ? (
                 <tr>
                   <td colSpan={8} className="py-12 text-center text-slate-500">
@@ -743,6 +764,7 @@ Web: <a href="https://armortherm.com">www.armortherm.com</a></p>`);
                   const isFacebookLead =
                     lead.source === 'FACEBOOK_EXTENSION' ||
                     lead.source === 'FACEBOOK_PUBLIC' ||
+                    lead.source === 'FACEBOOK_COMMENT' ||
                     Boolean(social.facebook);
                   return (
                     <tr
@@ -768,6 +790,11 @@ Web: <a href="https://armortherm.com">www.armortherm.com</a></p>`);
                       <td className="py-3.5 px-4">
                         <div className="font-bold text-white flex flex-wrap items-center gap-1.5">
                           <span>{lead.companyName}</span>
+                          {lead.source === 'FACEBOOK_COMMENT' && (
+                            <span className="px-1.5 py-0.5 rounded bg-terracotta-wash text-terracotta border border-terracotta-border font-mono text-[10px] font-bold">
+                              同行评论截流
+                            </span>
+                          )}
                           {lead.source === 'FACEBOOK_EXTENSION' && (
                             <span className="px-1.5 py-0.5 rounded bg-blue-50 text-blue-700 border border-blue-200 font-mono text-[10px] font-bold">
                               FB 插件

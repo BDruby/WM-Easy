@@ -30,7 +30,7 @@ export async function GET(req: NextRequest) {
     where.status = status;
   }
   if (source === 'FACEBOOK_ALL') {
-    where.source = { in: ['FACEBOOK_PUBLIC', 'FACEBOOK_EXTENSION'] };
+    where.source = { in: ['FACEBOOK_PUBLIC', 'FACEBOOK_EXTENSION', 'FACEBOOK_COMMENT'] };
   } else if (source) {
     where.source = source;
   }

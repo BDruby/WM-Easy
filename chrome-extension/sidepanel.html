@@ -37,9 +37,10 @@
     </section>
 
     <!-- Mode Tabs -->
-    <nav class="tabs">
-      <button class="tab active" data-tab="capture">1. 识别与入库</button>
-      <button class="tab" data-tab="icebreaker">2. AI 一键破冰</button>
+    <nav class="tabs tabs-3">
+      <button class="tab active" data-tab="capture">1. 主页采集</button>
+      <button class="tab" data-tab="comments">2. 同行评论截流</button>
+      <button class="tab" data-tab="icebreaker">3. AI 破冰</button>
     </nav>
 
     <!-- TAB 1: CAPTURE & SYNC -->
@@ -117,7 +118,53 @@
       </div>
     </main>
 
-    <!-- TAB 2: AI ICEBREAKER -->
+    <!-- TAB 2: COMPETITOR COMMENT BATCH INTERCEPTION -->
+    <main id="tab-comments" class="tab-content">
+      <div class="card">
+        <div class="section-label">同行评论区高意向买家批量截流</div>
+        <div class="muted">
+          打开同行热门帖子并展开评论区后点击下方按钮，AI 自动过滤无关评论与水军，仅勾选真实询价/找代理/要样本买家，一键批量入库 ArmorTherm。
+        </div>
+
+        <div class="grid-2 mt-8">
+          <div class="field">
+            <label for="commentProductLine">匹配保温品类</label>
+            <select id="commentProductLine">
+              <option value="all">自动识别全品类</option>
+              <option value="rubber_foam">橡塑保温 (Class 0)</option>
+              <option value="glass_wool">玻璃棉 (Class A1)</option>
+              <option value="acoustic">声学吸音板</option>
+              <option value="valve_jacket">阀门保温套</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="commentRegion">标记归属区域</label>
+            <input id="commentRegion" type="text" placeholder="如 Dubai / Europe / Global" value="Global" />
+          </div>
+        </div>
+
+        <button id="btnScanComments" class="btn btn-dark full mt-6">
+          扫描当前帖子评论区并 AI 智能洗客
+        </button>
+
+        <div id="commentFeedback" class="feedback hidden"></div>
+      </div>
+
+      <div id="commentResultsCard" class="card hidden">
+        <div class="row between center">
+          <span class="mono-strong" id="commentSummary">已识别 -- 位高意向买家</span>
+          <button id="btnToggleAllBuyers" class="icon-btn" type="button">全选买家</button>
+        </div>
+
+        <div id="commentList" class="comment-list mt-8"></div>
+
+        <button id="btnBatchImportComments" class="btn btn-primary full mt-10">
+          一键批量采集入库 ArmorTherm（已选 0 人）
+        </button>
+      </div>
+    </main>
+
+    <!-- TAB 3: AI ICEBREAKER -->
     <main id="tab-icebreaker" class="tab-content">
       <div class="card">
         <div class="section-label">破冰渠道与目标语种</div>

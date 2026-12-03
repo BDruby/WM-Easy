@@ -10,6 +10,11 @@ const state = {
   activeVariantIdx: 0,
   recentPost: '',
   whatsappRaw: '',
+  // Competitor comment batch state
+  competitorName: '',
+  competitorUrl: '',
+  analyzedComments: [],
+  selectedCommentIds: new Set(),
 };
 
 function showFeedback(el, message, type = 'ok') {
@@ -385,6 +390,210 @@ async function handleCopyIcebreaker() {
   showFeedback($('icebreakerFeedback'), '破冰话术已复制到剪贴板！', 'ok');
 }
 
+const INTENT_ZH = {
+  DISTRIBUTOR: '找代理/大宗',
+  PROJECT_RFQ: '工程招标',
+  PRICE_INQUIRY: '直接询价',
+  CATALOG_SAMPLE: '要目录/样盒',
+  TECHNICAL_ASK: '技术咨询',
+  IGNORE: '已过滤水军',
+};
+
+function updateBatchImportButton() {
+  const count = state.selectedCommentIds.size;
+  const btn = $('btnBatchImportComments');
+  btn.textContent = `一键批量采集入库 ArmorTherm（已选 ${count} 人）`;
+  btn.disabled = count === 0;
+}
+
+function renderAnalyzedComments() {
+  const listEl = $('commentList');
+  listEl.innerHTML = '';
+
+  const buyerCount = state.analyzedComments.filter((c) => c.isBuyer).length;
+  $('commentSummary').textContent = `共 ${state.analyzedComments.length} 条 · 高意向买家 ${buyerCount} 位`;
+
+  state.analyzedComments.forEach((item) => {
+    const card = document.createElement('div');
+    card.className = `comment-item ${item.isBuyer ? 'buyer' : 'ignored'}`;
+
+    const head = document.createElement('div');
+    head.className = 'comment-head';
+
+    const left = document.createElement('label');
+    left.className = 'comment-author';
+    const cb = document.createElement('input');
+    cb.type = 'checkbox';
+    cb.checked = state.selectedCommentIds.has(item.id);
+    cb.addEventListener('change', () => {
+      if (cb.checked) state.selectedCommentIds.add(item.id);
+      else state.selectedCommentIds.delete(item.id);
+      updateBatchImportButton();
+    });
+    const nameSpan = document.createElement('span');
+    nameSpan.textContent = item.authorName;
+    left.appendChild(cb);
+    left.appendChild(nameSpan);
+
+    const badge = document.createElement('span');
+    badge.className = `badge ${item.isBuyer ? 'badge-success' : 'badge-neutral'}`;
+    badge.textContent = `${INTENT_ZH[item.intentType] || item.intentType} · ${item.intentScore}分`;
+
+    head.appendChild(left);
+    head.appendChild(badge);
+    card.appendChild(head);
+
+    if (item.extractedNeed) {
+      const needEl = document.createElement('div');
+      needEl.className = 'comment-need';
+      needEl.textContent = item.extractedNeed;
+      card.appendChild(needEl);
+    }
+
+    const bodyEl = document.createElement('div');
+    bodyEl.className = 'comment-body';
+    bodyEl.textContent = `“${item.commentText}”`;
+    card.appendChild(bodyEl);
+
+    const actions = document.createElement('div');
+    actions.className = 'comment-actions';
+
+    const contactText = document.createElement('span');
+    contactText.className = 'muted';
+    contactText.textContent = [item.email, item.phone].filter(Boolean).join(' · ') || 'FB 私信可触达';
+    actions.appendChild(contactText);
+
+    if (item.isBuyer) {
+      const iceBtn = document.createElement('button');
+      iceBtn.type = 'button';
+      iceBtn.className = 'mini-link';
+      iceBtn.textContent = '填入破冰话术 →';
+      iceBtn.addEventListener('click', () => {
+        $('companyName').value = item.authorName;
+        $('facebookUrl').value = item.profileUrl || '';
+        $('email').value = item.email || '';
+        $('phone').value = item.phone || '';
+        $('bio').value = item.commentText || '';
+        $('icebreakerText').value = item.suggestedIcebreaker || '';
+        $('variantsCard').classList.remove('hidden');
+        switchTab('icebreaker');
+        showFeedback(
+          $('icebreakerFeedback'),
+          `已载入「${item.authorName}」专属破冰语，打开对方聊天框即可一键填入发送！`,
+          'ok'
+        );
+      });
+      actions.appendChild(iceBtn);
+    }
+
+    card.appendChild(actions);
+    listEl.appendChild(card);
+  });
+
+  updateBatchImportButton();
+}
+
+async function handleScanPostComments() {
+  hideFeedback($('commentFeedback'));
+  if (!state.extToken) {
+    $('configPanel').classList.remove('hidden');
+    showFeedback($('commentFeedback'), '请先配置并保存 ArmorTherm Extension Token。', 'err');
+    return;
+  }
+
+  const btn = $('btnScanComments');
+  btn.disabled = true;
+  btn.textContent = '正在扫描评论区并调用 AI 识别意向...';
+
+  try {
+    const tab = await getActiveTab();
+    if (!tab || !tab.id) throw new Error('未找到活动标签页。');
+    if (!tab.url || !tab.url.includes('facebook.com')) {
+      throw new Error('请先在 Facebook 打开同行帖子并展开评论区，再点击扫描。');
+    }
+
+    const extracted = await sendTabMessageSafe(tab.id, { type: 'EXTRACT_POST_COMMENTS' });
+    if (!extracted?.ok || !extracted.data) {
+      throw new Error(extracted?.error || '评论区提取失败，请展开评论区后重试。');
+    }
+
+    const rawComments = extracted.data.comments || [];
+    if (rawComments.length === 0) {
+      throw new Error('当前可见区域未检测到公开评论，请先点击帖子下方的「查看全部评论」展开后再扫描。');
+    }
+
+    state.competitorName = extracted.data.competitorName || 'Competitor Post';
+    state.competitorUrl = extracted.data.competitorUrl || tab.url.split('?')[0];
+
+    const resp = await fetch(`${state.serverUrl}/api/leads/comment-analyze`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-armortherm-token': state.extToken,
+      },
+      body: JSON.stringify({
+        competitorName: state.competitorName,
+        productLine: $('commentProductLine').value,
+        comments: rawComments,
+      }),
+    });
+
+    const data = await resp.json();
+    if (!resp.ok) throw new Error(data.error || `AI 分析失败 (HTTP ${resp.status})`);
+
+    state.analyzedComments = data.analyzed || [];
+    state.selectedCommentIds = new Set(
+      state.analyzedComments.filter((c) => c.isBuyer).map((c) => c.id)
+    );
+
+    $('commentResultsCard').classList.remove('hidden');
+    renderAnalyzedComments();
+    showFeedback(
+      $('commentFeedback'),
+      `扫描「${state.competitorName}」评论区完成：提取 ${rawComments.length} 条，AI 精准筛出 ${data.buyerCount} 位高意向买家（已自动勾选）。`,
+      'ok'
+    );
+  } catch (err) {
+    showFeedback($('commentFeedback'), err.message || '评论区扫描失败', 'err');
+  } finally {
+    btn.disabled = false;
+    btn.textContent = '扫描当前帖子评论区并 AI 智能洗客';
+  }
+}
+
+async function handleBatchImportComments() {
+  const picked = state.analyzedComments.filter((c) => state.selectedCommentIds.has(c.id));
+  if (picked.length === 0) return;
+
+  const btn = $('btnBatchImportComments');
+  btn.disabled = true;
+  btn.textContent = '正在批量去重入库...';
+
+  try {
+    const resp = await fetch(`${state.serverUrl}/api/leads/import-batch`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-armortherm-token': state.extToken,
+      },
+      body: JSON.stringify({
+        competitorName: state.competitorName,
+        competitorUrl: state.competitorUrl,
+        region: $('commentRegion').value.trim() || 'Global',
+        leads: picked,
+      }),
+    });
+    const data = await resp.json();
+    if (!resp.ok) throw new Error(data.error || `入库失败 (HTTP ${resp.status})`);
+
+    showFeedback($('commentFeedback'), data.message || `已批量入库 ${picked.length} 位买家！`, 'ok');
+  } catch (err) {
+    showFeedback($('commentFeedback'), err.message || '批量入库失败', 'err');
+  } finally {
+    updateBatchImportButton();
+  }
+}
+
 // Event bindings
 document.addEventListener('DOMContentLoaded', async () => {
   await loadConfig();
@@ -405,6 +614,18 @@ document.addEventListener('DOMContentLoaded', async () => {
   $('btnInsertMessenger').addEventListener('click', handleInsertMessenger);
   $('btnOpenWhatsApp').addEventListener('click', handleOpenWhatsApp);
   $('btnCopyIcebreaker').addEventListener('click', handleCopyIcebreaker);
+
+  $('btnScanComments').addEventListener('click', handleScanPostComments);
+  $('btnBatchImportComments').addEventListener('click', handleBatchImportComments);
+  $('btnToggleAllBuyers').addEventListener('click', () => {
+    const buyers = state.analyzedComments.filter((c) => c.isBuyer);
+    const allSelected = buyers.every((b) => state.selectedCommentIds.has(b.id));
+    state.selectedCommentIds.clear();
+    if (!allSelected) {
+      buyers.forEach((b) => state.selectedCommentIds.add(b.id));
+    }
+    renderAnalyzedComments();
+  });
 
   document.querySelectorAll('.tab').forEach((btn) => {
     btn.addEventListener('click', () => switchTab(btn.dataset.tab));
