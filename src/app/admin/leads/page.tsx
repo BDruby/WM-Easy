@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useEffect, useMemo } from 'react';
+import Link from 'next/link';
 import {
   Search,
   MapPin,
@@ -28,11 +29,16 @@ import {
   MessageCircle,
   Chrome,
   Radar,
-  MessageSquareText
+  MessageSquareText,
+  UserPlus,
+  Inbox,
+  Zap,
+  ArrowRight
 } from 'lucide-react';
 import LeadIcebreakerModal from '@/components/admin/LeadIcebreakerModal';
 import FbCopilotConfigCard from '@/components/admin/FbCopilotConfigCard';
 import SmartRegionPicker from '@/components/admin/SmartRegionPicker';
+import SmartIndustryPicker from '@/components/admin/SmartIndustryPicker';
 import CompetitorCommentPanel from '@/components/admin/CompetitorCommentPanel';
 
 interface Lead {
@@ -127,6 +133,8 @@ Web: <a href="https://armortherm.com">www.armortherm.com</a></p>`);
 
   // Enriching Single Lead
   const [enrichingId, setEnrichingId] = useState<string | null>(null);
+  const [promotingToCrm, setPromotingToCrm] = useState(false);
+  const [crmBanner, setCrmBanner] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
 
   // Fetch leads
   const fetchLeads = async (page = 1) => {
@@ -282,6 +290,35 @@ Web: <a href="https://armortherm.com">www.armortherm.com</a></p>`);
     }
   };
 
+  // Promote leads to Inquiry CRM
+  const handlePromoteToCrm = async (leadIds: string[]) => {
+    if (leadIds.length === 0) return;
+    setPromotingToCrm(true);
+    setCrmBanner(null);
+    try {
+      const res = await fetch('/api/leads/promote-to-crm', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ leadIds }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || '转入 CRM 失败');
+      setCrmBanner({
+        type: 'success',
+        text: data.message || `已将 ${leadIds.length} 条线索转入询盘 CRM`,
+      });
+      setSelectedIds([]);
+      fetchLeads(pagination.page);
+    } catch (err: any) {
+      setCrmBanner({
+        type: 'error',
+        text: err.message || '转入 CRM 失败',
+      });
+    } finally {
+      setPromotingToCrm(false);
+    }
+  };
+
   // One-click Outreach submit
   const handleSendOutreach = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -357,6 +394,15 @@ Web: <a href="https://armortherm.com">www.armortherm.com</a></p>`);
           {selectedIds.length > 0 && (
             <>
               <button
+                onClick={() => handlePromoteToCrm(selectedIds)}
+                disabled={promotingToCrm}
+                className="px-3.5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white font-semibold rounded text-xs flex items-center gap-1.5 transition disabled:opacity-50"
+              >
+                <UserPlus className="w-3.5 h-3.5" />
+                {promotingToCrm ? '正在转入 CRM...' : `批量转入询盘 CRM（${selectedIds.length}）`}
+              </button>
+
+              <button
                 onClick={() => setOutreachModalOpen(true)}
                 className="px-4 py-2 bg-terracotta hover:bg-terracotta-hover text-white font-semibold rounded text-xs flex items-center gap-2 transition"
               >
@@ -374,16 +420,89 @@ Web: <a href="https://armortherm.com">www.armortherm.com</a></p>`);
             </>
           )}
 
+          <Link
+            href="/admin/inquiries"
+            className="px-3 py-2 bg-surface hover:bg-wash border border-rule text-ink rounded text-xs font-semibold inline-flex items-center gap-1.5 transition"
+          >
+            <Inbox className="w-3.5 h-3.5 text-terracotta" />
+            询盘 CRM
+          </Link>
+
+          <Link
+            href="/admin/email-marketing?group=LEADS_ALL"
+            className="px-3 py-2 bg-surface hover:bg-wash border border-rule text-ink rounded text-xs font-semibold inline-flex items-center gap-1.5 transition"
+          >
+            <Mail className="w-3.5 h-3.5 text-terracotta" />
+            EDM 培育中心
+          </Link>
+
           <button
             onClick={handleExportCsv}
             disabled={leads.length === 0}
             className="px-3.5 py-2 bg-surface hover:bg-wash border border-rule text-ink rounded text-xs font-semibold flex items-center gap-1.5 transition disabled:opacity-50"
           >
             <Download className="w-3.5 h-3.5 text-terracotta" />
-            导出 CSV 客户表
+            导出 CSV
           </button>
         </div>
       </div>
+
+      {/* 4-Stage Acquisition -> Outreach -> CRM -> EDM Synergy Bar */}
+      <div className="bg-surface border border-rule rounded px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-[11px]">
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="px-2 py-0.5 rounded bg-terracotta text-white font-bold">
+            1. 主动获客与评论截流
+          </span>
+          <ArrowRight className="w-3.5 h-3.5 text-graphite" />
+          <span className="px-2 py-0.5 rounded bg-terracotta-wash text-ink border border-terracotta-border font-semibold">
+            2. 同类模板 0 秒直达 FB 私信
+          </span>
+          <ArrowRight className="w-3.5 h-3.5 text-graphite" />
+          <Link
+            href="/admin/inquiries"
+            className="px-2 py-0.5 rounded bg-stonebg hover:bg-wash text-ink border border-rule font-semibold transition"
+          >
+            3. 一键转入询盘 CRM 报价寄样 →
+          </Link>
+          <ArrowRight className="w-3.5 h-3.5 text-graphite" />
+          <Link
+            href="/admin/email-marketing?group=LEADS_ALL"
+            className="px-2 py-0.5 rounded bg-stonebg hover:bg-wash text-ink border border-rule font-semibold transition"
+          >
+            4. EDM 邮件长效复购培育 →
+          </Link>
+        </div>
+        <span className="text-graphite">
+          点击每行右侧「极速破冰」或「转 CRM」，全流程数据自动同步
+        </span>
+      </div>
+
+      {crmBanner && (
+        <div
+          className={`p-3.5 rounded text-xs flex items-center justify-between gap-3 border ${
+            crmBanner.type === 'success'
+              ? 'bg-emerald-50 border-emerald-200 text-emerald-900'
+              : 'bg-red-50 border-red-200 text-red-700'
+          }`}
+        >
+          <div className="flex items-center gap-2 font-medium">
+            {crmBanner.type === 'success' ? (
+              <CheckCircle2 className="w-4 h-4 text-emerald-700 flex-shrink-0" />
+            ) : (
+              <AlertCircle className="w-4 h-4 flex-shrink-0" />
+            )}
+            <span>{crmBanner.text}</span>
+          </div>
+          {crmBanner.type === 'success' && (
+            <Link
+              href="/admin/inquiries"
+              className="px-3 py-1 rounded bg-emerald-700 hover:bg-emerald-800 text-white font-semibold whitespace-nowrap transition"
+            >
+              前往询盘 CRM 跟进 →
+            </Link>
+          )}
+        </div>
+      )}
 
       {/* KPI Stats Ribbon */}
       <div className="grid grid-cols-2 sm:grid-cols-4 border border-rule rounded overflow-hidden bg-rule gap-px">
@@ -456,7 +575,7 @@ Web: <a href="https://armortherm.com">www.armortherm.com</a></p>`);
               }`}
             >
               <MessageSquareText className="w-3.5 h-3.5" />
-              同行评论区截流（AI 找同行）
+              同行评论区全量截流（零过滤）
             </button>
             <button
               type="button"
@@ -494,9 +613,9 @@ Web: <a href="https://armortherm.com">www.armortherm.com</a></p>`);
             {radarTab === 'facebook_public'
               ? '不登录 FB 账号，通过公开索引批量发现行业商业主页并自动打 ICP 意向分'
               : radarTab === 'competitor'
-                ? 'AI 精准匹配全球与区域同行主页，过滤水军评论后一键批量采集意向买家'
+                ? 'AI 精准发现全球与区域同行主页，100% 零过滤全量采集所有评论客户（不漏任何一个水评论买家）'
                 : radarTab === 'extension'
-                  ? '配合 Chrome 右侧边栏，浏览 FB 主页/同行评论区时一键深挖入库与生成破冰语'
+                  ? '配合 Chrome 右侧边栏，浏览 FB 主页/同行评论区时一键全量入库并套用同类模板直达私信'
                   : '支持欧美、中东、东南亚等任意城市与工程关键词'}
           </span>
         </div>
@@ -521,16 +640,14 @@ Web: <a href="https://armortherm.com">www.armortherm.com</a></p>`);
               </div>
 
               <div>
-                <label className="block text-ink font-semibold mb-1 flex items-center gap-1">
-                  <Building2 className="w-3 h-3 text-terracotta" /> 行业 / 关键词 *
-                </label>
-                <input
-                  type="text"
-                  required
+                <SmartIndustryPicker
                   value={scrapeIndustry}
-                  onChange={(e) => setScrapeIndustry(e.target.value)}
-                  placeholder="例如：HVAC Contractor, Insulation, MEP"
-                  className="w-full px-3 py-2"
+                  onChange={(newIndustry, extraFb) => {
+                    setScrapeIndustry(newIndustry);
+                    if (extraFb) {
+                      setFbExtraKeywords(extraFb);
+                    }
+                  }}
                 />
               </div>
 
@@ -931,11 +1048,42 @@ Web: <a href="https://armortherm.com">www.armortherm.com</a></p>`);
                         <div className="flex items-center justify-end gap-1.5">
                           <button
                             onClick={() => setIcebreakerLead(lead)}
-                            title="AI 破冰话术（Messenger / WhatsApp / Email）"
+                            title="同类模板 0 秒极速破冰（Messenger / WhatsApp / Email）"
                             className="px-2.5 py-1.5 bg-terracotta hover:bg-terracotta-hover text-white rounded text-[11px] font-semibold inline-flex items-center gap-1 transition whitespace-nowrap"
                           >
-                            <Sparkles className="w-3 h-3" />
-                            AI 破冰
+                            <Zap className="w-3 h-3" />
+                            极速破冰
+                          </button>
+                          {(social.messenger || social.facebook) && (
+                            <a
+                              href={social.messenger || social.facebook}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              title="直达 Facebook / Messenger 私信窗口"
+                              className="p-1.5 bg-blue-50 hover:bg-blue-600 text-blue-700 hover:text-white border border-blue-200 rounded transition"
+                            >
+                              <MessageCircle className="w-3.5 h-3.5" />
+                            </a>
+                          )}
+                          {(social.whatsapp || lead.phone) && (
+                            <a
+                              href={`https://wa.me/${(social.whatsapp || lead.phone || '').replace(/\D/g, '')}`}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              title="直达 WhatsApp 对话"
+                              className="p-1.5 bg-emerald-50 hover:bg-emerald-600 text-emerald-700 hover:text-white border border-emerald-200 rounded transition"
+                            >
+                              <Phone className="w-3.5 h-3.5" />
+                            </a>
+                          )}
+                          <button
+                            onClick={() => handlePromoteToCrm([lead.id])}
+                            disabled={promotingToCrm}
+                            title="一键转入询盘 CRM 跟进报价与寄样"
+                            className="px-2 py-1.5 bg-emerald-50 hover:bg-emerald-600 text-emerald-800 hover:text-white border border-emerald-200 rounded text-[11px] font-semibold inline-flex items-center gap-1 transition whitespace-nowrap disabled:opacity-50"
+                          >
+                            <UserPlus className="w-3 h-3" />
+                            转 CRM
                           </button>
                           {lead.email && (
                             <button
@@ -943,21 +1091,21 @@ Web: <a href="https://armortherm.com">www.armortherm.com</a></p>`);
                                 setSelectedIds([lead.id]);
                                 setOutreachModalOpen(true);
                               }}
-                              title="Send EDM Email"
-                              className="p-1.5 bg-slate-800 hover:bg-brand-accent hover:text-white rounded-lg text-slate-400 transition"
+                              title="发送外贸开发信"
+                              className="p-1.5 bg-stonebg hover:bg-terracotta hover:text-white border border-rule rounded text-ink transition"
                             >
                               <Send className="w-3.5 h-3.5" />
                             </button>
                           )}
                           <button
                             onClick={async () => {
-                              if (confirm(`Delete lead "${lead.companyName}"?`)) {
+                              if (confirm(`确认删除潜客 "${lead.companyName}"？`)) {
                                 await fetch(`/api/leads/${lead.id}`, { method: 'DELETE' });
                                 fetchLeads(pagination.page);
                               }
                             }}
-                            title="Delete"
-                            className="p-1.5 hover:bg-red-950/60 rounded-lg text-slate-500 hover:text-red-400 transition"
+                            title="删除"
+                            className="p-1.5 hover:bg-red-50 rounded text-graphite hover:text-red-700 transition"
                           >
                             <Trash2 className="w-3.5 h-3.5" />
                           </button>

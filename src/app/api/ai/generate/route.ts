@@ -3,6 +3,8 @@ import { getAdminSession } from '@/lib/auth';
 import { generateSeoArticle } from '@/lib/ai';
 import prisma from '@/lib/prisma';
 
+export const maxDuration = 120;
+
 export async function POST(req: NextRequest) {
   const session = getAdminSession(req);
   if (!session) {
@@ -13,22 +15,26 @@ export async function POST(req: NextRequest) {
     const body = await req.json();
     const { topic, keywords, category, language, customPrompt, autoPublish } = body;
 
-    if (!topic) {
+    if (!topic || !String(topic).trim()) {
       return NextResponse.json({ error: 'Topic is required' }, { status: 400 });
     }
 
     const result = await generateSeoArticle({
-      topic,
-      keywords,
-      category,
-      language,
-      customPrompt,
+      topic: String(topic).trim(),
+      keywords: keywords ? String(keywords).trim() : undefined,
+      category: category ? String(category).trim() : undefined,
+      language: language ? String(language).trim() : 'English',
+      customPrompt: customPrompt ? String(customPrompt) : undefined,
     });
 
     let savedArticle = null;
     if (autoPublish) {
-      // Ensure unique slug
-      let finalSlug = result.slug;
+      // Ensure non-empty unique slug
+      let finalSlug = (result.slug || `article-${Date.now()}`)
+        .toLowerCase()
+        .replace(/[^a-z0-9-]+/g, '-')
+        .replace(/(^-|-$)/g, '') || `article-${Date.now()}`;
+
       const existing = await prisma.article.findUnique({ where: { slug: finalSlug } });
       if (existing) {
         finalSlug = `${finalSlug}-${Date.now().toString().slice(-4)}`;
@@ -40,7 +46,7 @@ export async function POST(req: NextRequest) {
           slug: finalSlug,
           summary: result.summary,
           content: result.content,
-          category: result.category || category || 'Insights',
+          category: result.category || category || 'Technical Guide',
           tags: JSON.stringify(result.tags || []),
           author: 'ArmorTherm AI Technical Strategist',
           metaTitle: result.metaTitle,
@@ -56,7 +62,7 @@ export async function POST(req: NextRequest) {
 
     return NextResponse.json({
       success: true,
-      article: result,
+      article: savedArticle ? { ...result, slug: savedArticle.slug, id: savedArticle.id } : result,
       savedArticle,
     });
   } catch (error: any) {

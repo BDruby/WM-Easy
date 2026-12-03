@@ -410,12 +410,12 @@ function renderAnalyzedComments() {
   const listEl = $('commentList');
   listEl.innerHTML = '';
 
-  const buyerCount = state.analyzedComments.filter((c) => c.isBuyer).length;
-  $('commentSummary').textContent = `共 ${state.analyzedComments.length} 条 · 高意向买家 ${buyerCount} 位`;
+  const withContact = state.analyzedComments.filter((c) => c.email || c.phone).length;
+  $('commentSummary').textContent = `全量提取 ${state.analyzedComments.length} 人 · 含邮箱/电话 ${withContact} 人`;
 
   state.analyzedComments.forEach((item) => {
     const card = document.createElement('div');
-    card.className = `comment-item ${item.isBuyer ? 'buyer' : 'ignored'}`;
+    card.className = 'comment-item buyer';
 
     const head = document.createElement('div');
     head.className = 'comment-head';
@@ -436,19 +436,12 @@ function renderAnalyzedComments() {
     left.appendChild(nameSpan);
 
     const badge = document.createElement('span');
-    badge.className = `badge ${item.isBuyer ? 'badge-success' : 'badge-neutral'}`;
-    badge.textContent = `${INTENT_ZH[item.intentType] || item.intentType} · ${item.intentScore}分`;
+    badge.className = `badge ${item.email || item.phone ? 'badge-success' : 'badge-neutral'}`;
+    badge.textContent = item.email || item.phone ? '含联系方式' : 'FB 主页私信';
 
     head.appendChild(left);
     head.appendChild(badge);
     card.appendChild(head);
-
-    if (item.extractedNeed) {
-      const needEl = document.createElement('div');
-      needEl.className = 'comment-need';
-      needEl.textContent = item.extractedNeed;
-      card.appendChild(needEl);
-    }
 
     const bodyEl = document.createElement('div');
     bodyEl.className = 'comment-body';
@@ -460,31 +453,30 @@ function renderAnalyzedComments() {
 
     const contactText = document.createElement('span');
     contactText.className = 'muted';
-    contactText.textContent = [item.email, item.phone].filter(Boolean).join(' · ') || 'FB 私信可触达';
+    contactText.textContent = [item.email, item.phone].filter(Boolean).join(' · ') || '可直达 Messenger';
     actions.appendChild(contactText);
 
-    if (item.isBuyer) {
-      const iceBtn = document.createElement('button');
-      iceBtn.type = 'button';
-      iceBtn.className = 'mini-link';
-      iceBtn.textContent = '填入破冰话术 →';
-      iceBtn.addEventListener('click', () => {
-        $('companyName').value = item.authorName;
-        $('facebookUrl').value = item.profileUrl || '';
-        $('email').value = item.email || '';
-        $('phone').value = item.phone || '';
-        $('bio').value = item.commentText || '';
-        $('icebreakerText').value = item.suggestedIcebreaker || '';
-        $('variantsCard').classList.remove('hidden');
-        switchTab('icebreaker');
-        showFeedback(
-          $('icebreakerFeedback'),
-          `已载入「${item.authorName}」专属破冰语，打开对方聊天框即可一键填入发送！`,
-          'ok'
-        );
-      });
-      actions.appendChild(iceBtn);
-    }
+    const iceBtn = document.createElement('button');
+    iceBtn.type = 'button';
+    iceBtn.className = 'mini-link';
+    iceBtn.textContent = '直达私信破冰 →';
+    iceBtn.addEventListener('click', () => {
+      $('companyName').value = item.authorName;
+      $('facebookUrl').value = item.profileUrl || '';
+      $('email').value = item.email || '';
+      $('phone').value = item.phone || '';
+      $('bio').value = item.commentText || '';
+      switchTab('icebreaker');
+      if (typeof applySelectedTemplate === 'function') {
+        applySelectedTemplate();
+      }
+      showFeedback(
+        $('icebreakerFeedback'),
+        `已为「${item.authorName}」秒填复用破冰模板，可直接打开对方 Messenger 私信发送！`,
+        'ok'
+      );
+    });
+    actions.appendChild(iceBtn);
 
     card.appendChild(actions);
     listEl.appendChild(card);
@@ -495,15 +487,10 @@ function renderAnalyzedComments() {
 
 async function handleScanPostComments() {
   hideFeedback($('commentFeedback'));
-  if (!state.extToken) {
-    $('configPanel').classList.remove('hidden');
-    showFeedback($('commentFeedback'), '请先配置并保存 ArmorTherm Extension Token。', 'err');
-    return;
-  }
 
   const btn = $('btnScanComments');
   btn.disabled = true;
-  btn.textContent = '正在扫描评论区并调用 AI 识别意向...';
+  btn.textContent = '正在全量提取评论区...';
 
   try {
     const tab = await getActiveTab();
@@ -525,39 +512,39 @@ async function handleScanPostComments() {
     state.competitorName = extracted.data.competitorName || 'Competitor Post';
     state.competitorUrl = extracted.data.competitorUrl || tab.url.split('?')[0];
 
-    const resp = await fetch(`${state.serverUrl}/api/leads/comment-analyze`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'x-armortherm-token': state.extToken,
-      },
-      body: JSON.stringify({
-        competitorName: state.competitorName,
-        productLine: $('commentProductLine').value,
-        comments: rawComments,
-      }),
-    });
+    // Zero filtering: keep 100% of extracted commenters, all pre-selected for 1-click batch import
+    const productLineLabel =
+      $('commentProductLine').options[$('commentProductLine').selectedIndex]?.text || 'Thermal Insulation';
 
-    const data = await resp.json();
-    if (!resp.ok) throw new Error(data.error || `AI 分析失败 (HTTP ${resp.status})`);
+    state.analyzedComments = rawComments.map((c, idx) => ({
+      id: `cmt-${idx}-${Date.now()}`,
+      authorName: c.authorName,
+      profileUrl: c.profileUrl || '',
+      commentText: c.commentText || '',
+      email: c.email || '',
+      phone: c.phone || '',
+      whatsapp: c.phone || '',
+      isBuyer: true,
+      intentType: 'COMMENT_PROSPECT',
+      intentScore: c.email || c.phone ? 85 : 75,
+      extractedNeed: `同行「${state.competitorName}」评论区全量截流`,
+      matchedProduct: productLineLabel,
+    }));
 
-    state.analyzedComments = data.analyzed || [];
-    state.selectedCommentIds = new Set(
-      state.analyzedComments.filter((c) => c.isBuyer).map((c) => c.id)
-    );
+    state.selectedCommentIds = new Set(state.analyzedComments.map((c) => c.id));
 
     $('commentResultsCard').classList.remove('hidden');
     renderAnalyzedComments();
     showFeedback(
       $('commentFeedback'),
-      `扫描「${state.competitorName}」评论区完成：提取 ${rawComments.length} 条，AI 精准筛出 ${data.buyerCount} 位高意向买家（已自动勾选）。`,
+      `已从「${state.competitorName}」评论区全量提取 ${rawComments.length} 位评论人（零过滤、已全部勾选），点击下方按钮即可一键批量入库！`,
       'ok'
     );
   } catch (err) {
     showFeedback($('commentFeedback'), err.message || '评论区扫描失败', 'err');
   } finally {
     btn.disabled = false;
-    btn.textContent = '扫描当前帖子评论区并 AI 智能洗客';
+    btn.textContent = '一键扫描当前帖子全部评论人（零过滤）';
   }
 }
 
@@ -594,24 +581,158 @@ async function handleBatchImportComments() {
   }
 }
 
+const BUILTIN_TEMPLATES = [
+  {
+    id: 'tpl-hvac-rubber',
+    shortLabel: 'HVAC橡塑',
+    message:
+      'Hi {{name}}, we are ArmorTherm, an ISO 9001 & CE direct factory producing BS 476 Class 0 closed-cell rubber foam sheets & HVAC pipe tubes (µ ≥ 10,000 anti-condensation). Happy to share our 2026 TDS datasheet & factory price list or send a free physical sample box to {{region}} — interested?',
+  },
+  {
+    id: 'tpl-building-glasswool',
+    shortLabel: '建筑A1棉',
+    message:
+      'Hello {{name}}, ArmorTherm manufactures Euroclass A1 non-combustible glass wool boards & FSK foil blankets (λ 0.032 W/m·K) with vacuum-compressed 40HQ roll loading that saves up to 50% ocean freight. Would you like our 2026 spec sheet or a free sample swatch box?',
+  },
+  {
+    id: 'tpl-distributor-oem',
+    shortLabel: '批发代理',
+    message:
+      'Hi {{name}}, reaching out from ArmorTherm — direct automated factory for Class A1 Glass Wool, Class 0 Rubber Foam, and Acoustic Panels. We offer OEM private-label packing & mixed 40HQ container loading for distributors in {{region}}. Open to comparing our factory FOB/CIF sheet?',
+  },
+  {
+    id: 'tpl-acoustic-panels',
+    shortLabel: '声学吸音',
+    message:
+      'Hi {{name}}, we manufacture ASTM E84 Class A fabric-wrapped glass wool acoustic panels (NRC 0.90–1.00) with custom fabrics & sizes. Happy to mail our color swatch book and lab test report to {{region}} — where should I send it?',
+  },
+  {
+    id: 'tpl-industrial-valve',
+    shortLabel: '阀门保温套',
+    message:
+      'Hello {{name}}, ArmorTherm builds 3D-tailored removable thermal insulation jackets (up to 1000°C) for steam valves & flanges, reducing heat loss by 90% with a 3–6 month payback. Want a quick spec sheet & ROI estimate?',
+  },
+  {
+    id: 'tpl-comment-fast',
+    shortLabel: '评论通用',
+    message:
+      'Hi {{name}}, we are ArmorTherm, a direct ISO 9001 & CE certified manufacturer of Class A1 Glass Wool, Class 0 Rubber Foam, and Acoustic Insulation with 40HQ vacuum-compressed export shipping. Happy to send our 2026 catalog or arrange a free sample box — what thickness or material do you need?',
+  },
+];
+
+let activeTemplateId = 'tpl-hvac-rubber';
+let loadedTemplates = [...BUILTIN_TEMPLATES];
+
+function applySelectedTemplate(tplId = activeTemplateId) {
+  activeTemplateId = tplId;
+  const tpl = loadedTemplates.find((t) => t.id === tplId) || loadedTemplates[0];
+  if (!tpl) return;
+
+  const company = ($('companyName').value || 'your team').trim();
+  const name = company.split(/\s+/)[0] || 'there';
+  const region = ($('region').value || $('commentRegion')?.value || 'your market').trim();
+
+  const text = (tpl.message || '')
+    .replace(/\{\{name\}\}/gi, name)
+    .replace(/\{\{company\}\}/gi, company)
+    .replace(/\{\{region\}\}/gi, region === 'Global' ? 'your market' : region);
+
+  $('icebreakerText').value = text;
+  document.querySelectorAll('#templatePills .angle-btn').forEach((btn) => {
+    btn.classList.toggle('active', btn.dataset.tplId === tpl.id);
+  });
+}
+
+function renderTemplatePills() {
+  const container = $('templatePills');
+  if (!container) return;
+  container.innerHTML = '';
+  loadedTemplates.slice(0, 6).forEach((tpl) => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.dataset.tplId = tpl.id;
+    b.className = `angle-btn ${tpl.id === activeTemplateId ? 'active' : ''}`;
+    b.textContent = tpl.shortLabel || (tpl.label || '').slice(0, 6);
+    b.addEventListener('click', () => applySelectedTemplate(tpl.id));
+    container.appendChild(b);
+  });
+}
+
+async function syncTemplatesFromServer() {
+  if (!state.extToken || !state.serverUrl) return;
+  try {
+    const resp = await fetch(`${state.serverUrl}/api/leads/templates`, {
+      headers: { 'x-armortherm-token': state.extToken },
+    });
+    if (!resp.ok) return;
+    const data = await resp.json();
+    if (Array.isArray(data?.templates) && data.templates.length > 0) {
+      loadedTemplates = data.templates.map((t) => ({
+        ...t,
+        shortLabel: (t.label || '').slice(0, 6),
+      }));
+      renderTemplatePills();
+    }
+  } catch {
+    // keep built-in defaults
+  }
+}
+
+async function handleOpenDirectMessenger() {
+  const text = $('icebreakerText').value.trim();
+  if (text) {
+    await navigator.clipboard.writeText(text);
+  }
+  const fbUrl = ($('facebookUrl').value || '').trim();
+  let targetUrl = 'https://www.messenger.com/';
+  if (fbUrl.includes('facebook.com/')) {
+    try {
+      const u = new URL(fbUrl);
+      if (u.pathname.includes('profile.php') && u.searchParams.get('id')) {
+        targetUrl = `https://m.me/${u.searchParams.get('id')}`;
+      } else {
+        const seg = u.pathname.split('/').filter(Boolean)[0];
+        if (seg && seg !== 'groups' && seg !== 'p') {
+          targetUrl = `https://m.me/${seg}`;
+        } else {
+          targetUrl = fbUrl;
+        }
+      }
+    } catch {
+      targetUrl = fbUrl;
+    }
+  }
+  chrome.tabs.create({ url: targetUrl });
+  showFeedback(
+    $('icebreakerFeedback'),
+    '话术已复制并直达对方 Messenger 窗口！打开后直接 Ctrl+V / Cmd+V 或点击「一键填入」即可发送。',
+    'ok'
+  );
+}
+
 // Event bindings
 document.addEventListener('DOMContentLoaded', async () => {
   await loadConfig();
+  renderTemplatePills();
+  applySelectedTemplate();
+  syncTemplatesFromServer();
 
   $('btnToggleConfig').addEventListener('click', () => {
     $('configPanel').classList.toggle('hidden');
   });
-  $('btnSaveConfig').addEventListener('click', saveConfig);
+  $('btnSaveConfig').addEventListener('click', async () => {
+    await saveConfig();
+    await syncTemplatesFromServer();
+  });
   $('btnExtract').addEventListener('click', handleExtractCurrentPage);
   $('btnSyncLead').addEventListener('click', handleSyncLead);
   $('btnGoIcebreaker').addEventListener('click', () => {
     switchTab('icebreaker');
-    if (state.variants.length === 0 && $('companyName').value.trim()) {
-      handleGenerateIcebreaker();
-    }
+    applySelectedTemplate();
   });
   $('btnGenerateIcebreaker').addEventListener('click', handleGenerateIcebreaker);
   $('btnInsertMessenger').addEventListener('click', handleInsertMessenger);
+  $('btnOpenDirectMessenger').addEventListener('click', handleOpenDirectMessenger);
   $('btnOpenWhatsApp').addEventListener('click', handleOpenWhatsApp);
   $('btnCopyIcebreaker').addEventListener('click', handleCopyIcebreaker);
 

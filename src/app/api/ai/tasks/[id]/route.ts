@@ -3,6 +3,8 @@ import prisma from '@/lib/prisma';
 import { getAdminSession } from '@/lib/auth';
 import { executeAiSeoTask } from '@/lib/cron';
 
+export const maxDuration = 120;
+
 export async function PUT(req: NextRequest, { params }: { params: { id: string } }) {
   const session = getAdminSession(req);
   if (!session) {

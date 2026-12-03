@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useEffect, useCallback } from 'react';
+import Link from 'next/link';
 import {
   Inbox,
   Trash2,
@@ -13,6 +14,11 @@ import {
   MessageSquare,
   CheckCircle2,
   RefreshCw,
+  Send,
+  Radar,
+  MessageCircle,
+  ExternalLink,
+  UserPlus,
 } from 'lucide-react';
 
 interface Inquiry {
@@ -46,6 +52,22 @@ const STATUS_BADGE: Record<string, { label: string; cls: string }> = {
   CLOSED: { label: '已归档', cls: 'bg-wash text-graphite border-rule' },
 };
 
+function extractFbUrlFromText(text?: string | null): string | null {
+  if (!text) return null;
+  const m = text.match(/https?:\/\/(?:www\.|m\.)?(?:facebook\.com|fb\.com|m\.me)\/[^\s|]+/i);
+  return m ? m[0] : null;
+}
+
+function isRealEmail(email?: string | null): boolean {
+  if (!email) return false;
+  const clean = email.trim().toLowerCase();
+  return (
+    clean.includes('@') &&
+    !clean.endsWith('@fb-prospect.local') &&
+    !clean.endsWith('@placeholder.local')
+  );
+}
+
 export default function AdminInquiriesPage() {
   const [inquiries, setInquiries] = useState<Inquiry[]>([]);
   const [loading, setLoading] = useState(true);
@@ -54,6 +76,8 @@ export default function AdminInquiriesPage() {
   const [notes, setNotes] = useState('');
   const [updating, setUpdating] = useState(false);
   const [savedNotice, setSavedNotice] = useState(false);
+  const [syncingLead, setSyncingLead] = useState(false);
+  const [syncNotice, setSyncNotice] = useState<string | null>(null);
 
   const fetchInquiries = useCallback(async () => {
     setLoading(true);
@@ -79,6 +103,7 @@ export default function AdminInquiriesPage() {
     setSelectedInquiry(inq);
     setNotes(inq.notes || '');
     setSavedNotice(false);
+    setSyncNotice(null);
 
     if (!inq.isRead) {
       try {
@@ -132,6 +157,38 @@ export default function AdminInquiriesPage() {
     }
   };
 
+  const handleSyncToLeadsPool = async () => {
+    if (!selectedInquiry) return;
+    setSyncingLead(true);
+    setSyncNotice(null);
+    try {
+      const fbUrl =
+        extractFbUrlFromText(selectedInquiry.notes) ||
+        extractFbUrlFromText(selectedInquiry.message);
+      const res = await fetch('/api/leads/import', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          companyName: selectedInquiry.company || selectedInquiry.name,
+          industry: selectedInquiry.productName || selectedInquiry.product?.name || 'CRM Inquiry Client',
+          region: selectedInquiry.country || 'Global',
+          email: isRealEmail(selectedInquiry.email) ? selectedInquiry.email : undefined,
+          phone: selectedInquiry.phone || undefined,
+          facebookUrl: fbUrl || undefined,
+          bio: `由询盘 CRM 同步 | 客户: ${selectedInquiry.name} | 需求: ${selectedInquiry.message.slice(0, 180)}`,
+          source: 'CRM_SYNC',
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || '同步失败');
+      setSyncNotice('已同步至「潜客雷达与 EDM 培育库」，后续可在潜客中心直接复用破冰模板或参与 EDM 唤醒。');
+    } catch (err: any) {
+      setSyncNotice(`同步失败：${err.message}`);
+    } finally {
+      setSyncingLead(false);
+    }
+  };
+
   const handleDelete = async (id: string) => {
     if (!confirm('确认永久删除该条海外询盘记录吗？')) return;
     try {
@@ -143,6 +200,14 @@ export default function AdminInquiriesPage() {
     }
   };
 
+  const selectedFbUrl = selectedInquiry
+    ? extractFbUrlFromText(selectedInquiry.notes) ||
+      extractFbUrlFromText(selectedInquiry.message)
+    : null;
+  const selectedPhoneDigits = (selectedInquiry?.phone || '').replace(/\D/g, '');
+  const selectedProductLabel =
+    selectedInquiry?.productName || selectedInquiry?.product?.name || 'Thermal Insulation';
+
   return (
     <div className="space-y-6">
       {/* Header */}
@@ -152,18 +217,34 @@ export default function AdminInquiriesPage() {
             海外询盘与寄样管理 (CRM)
           </h1>
           <p className="text-xs text-graphite mt-1">
-            查看海外买家 RFQ 报价、免费样品盒及视频验厂预约，实时维护商机跟进阶段与内部备注。
+            承接官网 RFQ、FB 投流表单及潜客雷达转入的高意向客户，维护报价寄样阶段并无缝衔接 EDM 复购培育。
           </p>
         </div>
 
-        <button
-          type="button"
-          onClick={fetchInquiries}
-          className="px-3.5 py-2 bg-surface hover:bg-wash border border-rule rounded text-xs font-semibold text-ink inline-flex items-center gap-1.5 self-start sm:self-auto transition"
-        >
-          <RefreshCw className={`w-3.5 h-3.5 text-terracotta ${loading ? 'animate-spin' : ''}`} />
-          <span>刷新列表</span>
-        </button>
+        <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
+          <Link
+            href="/admin/leads"
+            className="px-3 py-2 bg-surface hover:bg-wash border border-rule rounded text-xs font-semibold text-ink inline-flex items-center gap-1.5 transition"
+          >
+            <Radar className="w-3.5 h-3.5 text-terracotta" />
+            潜客雷达
+          </Link>
+          <Link
+            href="/admin/email-marketing?group=INQUIRY_CLIENTS"
+            className="px-3.5 py-2 bg-terracotta-wash hover:bg-terracotta hover:text-white border border-terracotta-border rounded text-xs font-semibold text-ink inline-flex items-center gap-1.5 transition"
+          >
+            <Send className="w-3.5 h-3.5" />
+            向 CRM 客户群发 EDM 唤醒
+          </Link>
+          <button
+            type="button"
+            onClick={fetchInquiries}
+            className="px-3 py-2 bg-surface hover:bg-wash border border-rule rounded text-xs font-semibold text-ink inline-flex items-center gap-1.5 transition"
+          >
+            <RefreshCw className={`w-3.5 h-3.5 text-terracotta ${loading ? 'animate-spin' : ''}`} />
+            <span>刷新</span>
+          </button>
+        </div>
       </div>
 
       {/* Filter Bar */}
@@ -205,7 +286,7 @@ export default function AdminInquiriesPage() {
             <div className="overflow-x-auto">
               <table className="w-full text-left border-collapse min-w-[580px]">
                 <thead>
-                  <tr className="bg-wash border-b border-rule text-[11px] font-semibold text-graphite">
+                  <tr className="bg-wash border-b border-rule text-[11px] font-bold text-ink">
                     <th className="py-3 px-4">买家信息</th>
                     <th className="py-3 px-4">意向产品与摘要</th>
                     <th className="py-3 px-4">阶段</th>
@@ -220,6 +301,7 @@ export default function AdminInquiriesPage() {
                       cls: 'bg-wash text-graphite border-rule',
                     };
                     const isSelected = selectedInquiry?.id === inq.id;
+                    const fromRadar = Boolean(inq.notes?.includes('LeadID:'));
                     return (
                       <tr
                         key={inq.id}
@@ -229,13 +311,18 @@ export default function AdminInquiriesPage() {
                         }`}
                       >
                         <td className="py-3.5 px-4">
-                          <div className="flex items-center gap-2">
+                          <div className="flex items-center gap-1.5 flex-wrap">
                             {!inq.isRead && (
                               <span className="w-2 h-2 rounded-full bg-terracotta flex-shrink-0" />
                             )}
                             <span className="font-bold text-ink">{inq.name}</span>
+                            {fromRadar && (
+                              <span className="px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-700 border border-indigo-200 font-mono text-[9px] font-bold">
+                                雷达转入
+                              </span>
+                            )}
                           </div>
-                          <div className="text-[11px] text-graphite mt-0.5 truncate max-w-[180px]">
+                          <div className="text-[11px] text-graphite mt-0.5 truncate max-w-[190px]">
                             {inq.company || inq.email}
                             {inq.country ? ` · ${inq.country}` : ''}
                           </div>
@@ -307,12 +394,16 @@ export default function AdminInquiriesPage() {
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 p-3.5 bg-stonebg border border-rule rounded">
                 <div className="flex items-center gap-2 text-ink truncate">
                   <Mail className="w-3.5 h-3.5 text-terracotta flex-shrink-0" />
-                  <a
-                    href={`mailto:${selectedInquiry.email}`}
-                    className="hover:text-terracotta hover:underline truncate font-mono"
-                  >
-                    {selectedInquiry.email}
-                  </a>
+                  {isRealEmail(selectedInquiry.email) ? (
+                    <a
+                      href={`mailto:${selectedInquiry.email}`}
+                      className="hover:text-terracotta hover:underline truncate font-mono"
+                    >
+                      {selectedInquiry.email}
+                    </a>
+                  ) : (
+                    <span className="text-graphite font-mono truncate">暂未获取真实邮箱</span>
+                  )}
                 </div>
                 <div className="flex items-center gap-2 text-ink">
                   <Phone className="w-3.5 h-3.5 text-terracotta flex-shrink-0" />
@@ -326,6 +417,64 @@ export default function AdminInquiriesPage() {
                   <Globe className="w-3.5 h-3.5 text-terracotta flex-shrink-0" />
                   <span>{selectedInquiry.country || '未指定国家'}</span>
                 </div>
+              </div>
+
+              {/* Multi-Channel Follow-Up Quick Actions */}
+              <div className="space-y-2">
+                <div className="font-semibold text-graphite">多渠道一键跟进与协同</div>
+                <div className="flex flex-wrap gap-2">
+                  {selectedPhoneDigits && (
+                    <a
+                      href={`https://wa.me/${selectedPhoneDigits}?text=${encodeURIComponent(
+                        `Hi ${selectedInquiry.name}, this is ArmorTherm Insulation Factory following up on your inquiry regarding ${selectedProductLabel}. Would you like our latest FOB/CIF quote or free sample box?`
+                      )}`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="px-3 py-1.5 rounded bg-emerald-600 hover:bg-emerald-700 text-white font-semibold inline-flex items-center gap-1.5 transition"
+                    >
+                      <MessageCircle className="w-3.5 h-3.5" />
+                      WhatsApp 跟进
+                      <ExternalLink className="w-3 h-3 opacity-80" />
+                    </a>
+                  )}
+                  {selectedFbUrl && (
+                    <a
+                      href={selectedFbUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="px-3 py-1.5 rounded bg-blue-600 hover:bg-blue-700 text-white font-semibold inline-flex items-center gap-1.5 transition"
+                    >
+                      <MessageCircle className="w-3.5 h-3.5" />
+                      直达 FB / 私信
+                      <ExternalLink className="w-3 h-3 opacity-80" />
+                    </a>
+                  )}
+                  {isRealEmail(selectedInquiry.email) && (
+                    <a
+                      href={`mailto:${selectedInquiry.email}?subject=${encodeURIComponent(
+                        `Re: Your Inquiry for ${selectedProductLabel} — ArmorTherm Factory Quote`
+                      )}`}
+                      className="px-3 py-1.5 rounded bg-surface hover:bg-wash border border-rule text-ink font-semibold inline-flex items-center gap-1.5 transition"
+                    >
+                      <Mail className="w-3.5 h-3.5 text-terracotta" />
+                      发邮件回复
+                    </a>
+                  )}
+                  <button
+                    type="button"
+                    onClick={handleSyncToLeadsPool}
+                    disabled={syncingLead}
+                    className="px-3 py-1.5 rounded bg-stonebg hover:bg-wash border border-rule text-ink font-semibold inline-flex items-center gap-1.5 transition disabled:opacity-50"
+                  >
+                    <UserPlus className="w-3.5 h-3.5 text-terracotta" />
+                    {syncingLead ? '同步中...' : '同步至潜客雷达'}
+                  </button>
+                </div>
+                {syncNotice && (
+                  <div className="p-2.5 rounded bg-emerald-50 border border-emerald-200 text-emerald-900 text-[11px] font-medium">
+                    {syncNotice}
+                  </div>
+                )}
               </div>
 
               {/* Requested Product & Message */}

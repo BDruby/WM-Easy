@@ -118,19 +118,19 @@
       </div>
     </main>
 
-    <!-- TAB 2: COMPETITOR COMMENT BATCH INTERCEPTION -->
+    <!-- TAB 2: COMPETITOR COMMENT BATCH INTERCEPTION (ZERO FILTER) -->
     <main id="tab-comments" class="tab-content">
       <div class="card">
-        <div class="section-label">同行评论区高意向买家批量截流</div>
+        <div class="section-label">同行评论区全量买家一键采集</div>
         <div class="muted">
-          打开同行热门帖子并展开评论区后点击下方按钮，AI 自动过滤无关评论与水军，仅勾选真实询价/找代理/要样本买家，一键批量入库 ArmorTherm。
+          打开同行帖子并展开评论区后点击扫描，<strong>不做 AI 过滤</strong>（避免误杀水评论真实买家），自动全选全部评论人并提取邮箱/电话，一键批量入库 ArmorTherm。
         </div>
 
         <div class="grid-2 mt-8">
           <div class="field">
-            <label for="commentProductLine">匹配保温品类</label>
+            <label for="commentProductLine">关联保温品类</label>
             <select id="commentProductLine">
-              <option value="all">自动识别全品类</option>
+              <option value="all">全保温品类</option>
               <option value="rubber_foam">橡塑保温 (Class 0)</option>
               <option value="glass_wool">玻璃棉 (Class A1)</option>
               <option value="acoustic">声学吸音板</option>
@@ -144,7 +144,7 @@
         </div>
 
         <button id="btnScanComments" class="btn btn-dark full mt-6">
-          扫描当前帖子评论区并 AI 智能洗客
+          一键扫描当前帖子全部评论人（零过滤）
         </button>
 
         <div id="commentFeedback" class="feedback hidden"></div>
@@ -152,8 +152,8 @@
 
       <div id="commentResultsCard" class="card hidden">
         <div class="row between center">
-          <span class="mono-strong" id="commentSummary">已识别 -- 位高意向买家</span>
-          <button id="btnToggleAllBuyers" class="icon-btn" type="button">全选买家</button>
+          <span class="mono-strong" id="commentSummary">已提取 -- 位评论人</span>
+          <button id="btnToggleAllBuyers" class="icon-btn" type="button">全选/取消</button>
         </div>
 
         <div id="commentList" class="comment-list mt-8"></div>
@@ -164,13 +164,15 @@
       </div>
     </main>
 
-    <!-- TAB 3: AI ICEBREAKER -->
+    <!-- TAB 3: REUSABLE PLAYBOOK & DIRECT MESSENGER ICEBREAKER -->
     <main id="tab-icebreaker" class="tab-content">
       <div class="card">
-        <div class="section-label">破冰渠道与目标语种</div>
-        <div class="grid-2">
+        <div class="section-label">同类复用破冰模板（0 等待秒填，无需重复生成）</div>
+        <div id="templatePills" class="angle-tabs"></div>
+
+        <div class="grid-2 mt-8">
           <div class="field">
-            <label for="outreachChannel">触达渠道</label>
+            <label for="outreachChannel">AI 定制渠道</label>
             <select id="outreachChannel">
               <option value="messenger">Facebook Messenger</option>
               <option value="whatsapp">WhatsApp</option>
@@ -190,8 +192,8 @@
           </div>
         </div>
 
-        <button id="btnGenerateIcebreaker" class="btn btn-primary full mt-6">
-          生成 3 套 AI 定制破冰话术 + ICP 评分
+        <button id="btnGenerateIcebreaker" class="btn btn-outline full mt-6">
+          按需用 AI 重新深度定制话术（可选）
         </button>
       </div>
 
@@ -205,9 +207,9 @@
         <div id="matchedProducts" class="tag-list mt-6"></div>
       </div>
 
-      <!-- 3 Variants Selector & Editor -->
-      <div id="variantsCard" class="card hidden">
-        <div class="section-label">选择切入角度（可人工微调）</div>
+      <!-- Variants Editor & Fastest Messenger Send -->
+      <div id="variantsCard" class="card">
+        <div class="section-label">破冰正文与最高效直达通道</div>
         <div id="angleTabs" class="angle-tabs"></div>
 
         <div id="subjectField" class="field hidden mt-8">
@@ -216,20 +218,23 @@
         </div>
 
         <div class="field mt-8">
-          <label for="icebreakerText">破冰话术正文</label>
+          <label for="icebreakerText">破冰话术正文（自动替换公司名/地区）</label>
           <textarea id="icebreakerText" rows="6"></textarea>
         </div>
 
         <div class="action-stack mt-10">
           <button id="btnInsertMessenger" class="btn btn-primary full">
-            一键填入 Messenger 聊天输入框（人工确认回车发送）
+            一键填入当前 Messenger 输入框（回车即发）
+          </button>
+          <button id="btnOpenDirectMessenger" class="btn btn-dark full">
+            直达对方 Messenger 私信窗口 (m.me) + 自动复制
           </button>
           <div class="row gap-8">
             <button id="btnOpenWhatsApp" class="btn btn-emerald flex-1">
-              打开 WhatsApp 破冰
+              直达 WhatsApp
             </button>
             <button id="btnCopyIcebreaker" class="btn btn-outline flex-1">
-              复制话术
+              仅复制话术
             </button>
           </div>
         </div>

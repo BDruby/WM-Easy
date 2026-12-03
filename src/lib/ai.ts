@@ -13,6 +13,31 @@ export interface GeneratedArticleResult {
   faqs: Array<{ question: string; answer: string }>;
 }
 
+function parseAiJsonSafely(rawText: string): any {
+  const trimmed = (rawText || '').trim();
+  if (!trimmed) {
+    throw new Error('Empty response from AI model');
+  }
+  if (trimmed.startsWith('<!DOCTYPE') || trimmed.startsWith('<html')) {
+    throw new Error('AI API endpoint returned an HTML page instead of JSON (check OpenAI Base URL or proxy timeout)');
+  }
+  // Strip ```json ... ``` fences if present
+  const cleaned = trimmed
+    .replace(/^```(?:json)?\s*/i, '')
+    .replace(/\s*```$/i, '')
+    .trim();
+  try {
+    return JSON.parse(cleaned);
+  } catch {
+    const start = cleaned.indexOf('{');
+    const end = cleaned.lastIndexOf('}');
+    if (start !== -1 && end > start) {
+      return JSON.parse(cleaned.slice(start, end + 1));
+    }
+    throw new Error('AI returned non-JSON content');
+  }
+}
+
 export async function generateSeoArticle(params: {
   topic: string;
   keywords?: string;
@@ -27,22 +52,23 @@ export async function generateSeoArticle(params: {
   const language = params.language || 'English';
   const category = params.category || 'Technical Guide';
 
-  const systemPrompt = `You are a Senior Thermal Engineering Consultant, International B2B Export Strategist, and Google SEO & GEO (Generative Engine Optimization) Specialist for ArmorTherm (a global leader in high-temperature thermal insulation, removable insulation jackets, aerogel blankets, microporous boards, and ceramic fiber materials).
-Your mission is to generate a comprehensive, highly authoritative, in-depth B2B article designed to rank on Google Search and be cited by AI search engines (Perplexity, ChatGPT Search, Google Gemini).
+  const systemPrompt = `You are a Senior Thermal Engineering Consultant, International B2B Export Strategist, and Google SEO & GEO (Generative Engine Optimization) Specialist for ArmorTherm (a global manufacturer of Euroclass A1 Glass Wool, BS 476 Class 0 Closed-Cell Elastomeric Rubber Foam, NRC 0.95 Acoustic Panels, and Custom Removable Valve Insulation Jackets up to 1000°C).
+Your mission is to generate an authoritative B2B technical article designed to rank on Google Search and be cited by AI search engines (Perplexity, ChatGPT Search, Google Gemini).
 
 Guidelines:
 1. Target Topic: "${params.topic}"
 2. Target Keywords to naturally weave into headers and text: "${params.keywords || params.topic}"
 3. Category: "${category}"
 4. Target Language: "${language}"
-5. Output format: You MUST return a single, strictly valid JSON object without any Markdown fences or formatting around the JSON.
+5. Internal Conversion Links: Naturally include Markdown links to [ArmorTherm Insulation Catalog](/products) and [40HQ Vacuum-Compressed Container Loading Calculator](/tools/container-calculator) where relevant for B2B buyers.
+6. Output format: Return a single strictly valid JSON object without markdown code fences.
 
 JSON Schema to return:
 {
   "title": "Compelling, technical, high-CTR article title (60-80 chars)",
   "slug": "url-friendly-kebab-case-slug",
   "summary": "Concise 150-180 character abstract highlighting key technical value & benefits",
-  "content": "Detailed, in-depth Markdown content (1200+ words) with # H1, ## H2, ### H3, markdown tables for technical specs/thermal conductivity data, bullet points, application scenarios, installation standards, and comparison with traditional insulation materials.",
+  "content": "Detailed Markdown content (900-1300 words) with # H1, ## H2, ### H3, a clean markdown comparison table for thermal conductivity / fire class specs, engineering standards (EN 13501-1 / BS 476 / ASTM C518), installation guidance, and a clear B2B CTA.",
   "category": "${category}",
   "tags": ["Keyword1", "Keyword2", "Keyword3", "Keyword4"],
   "metaTitle": "SEO Meta Title with primary keyword (under 60 chars) | ArmorTherm",
@@ -54,57 +80,83 @@ JSON Schema to return:
       "answer": "Direct, authoritative, data-backed answer (50-80 words)."
     },
     {
-      "question": "Another high-intent question about temperature rating or ROI?",
+      "question": "Another high-intent question about fire rating, condensation, or ROI?",
       "answer": "Direct answer with concrete figures or engineering guidelines."
     },
     {
-      "question": "Another question regarding customization or standards?",
+      "question": "Another question regarding 40HQ container loading, OEM customization, or standards?",
       "answer": "Direct answer."
     },
     {
-      "question": "Question about installation, durability or maintenance?",
+      "question": "Question about installation, durability, or free physical sample boxes?",
       "answer": "Direct answer."
     }
   ]
 }`;
 
   if (!apiKey) {
-    // If no API Key configured, generate a high-quality rich blueprint template
     return generateFallbackMockArticle(params.topic, params.keywords, category, language);
   }
 
-  const userPrompt = params.customPrompt || `Generate the complete authoritative SEO/GEO article for the topic: "${params.topic}". Natural keyword injection: "${params.keywords}". Ensure strict JSON output conforming to the system schema.`;
+  const userPrompt =
+    params.customPrompt ||
+    `Generate the complete authoritative SEO/GEO article for the topic: "${params.topic}". Natural keyword injection: "${params.keywords || params.topic}". Ensure strict JSON output conforming to the system schema.`;
 
   try {
+    // 45s safety timeout prevents 1Panel/Nginx 60s 504 HTML gateway timeouts
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 45000);
+
     const response = await fetch(`${baseUrl}/chat/completions`, {
       method: 'POST',
+      signal: controller.signal,
       headers: {
         'Content-Type': 'application/json',
         Authorization: `Bearer ${apiKey}`,
       },
       body: JSON.stringify({
-        model: model,
+        model,
         messages: [
           { role: 'system', content: systemPrompt },
           { role: 'user', content: userPrompt },
         ],
-        temperature: 0.7,
+        temperature: 0.65,
+        max_tokens: 2800,
         response_format: { type: 'json_object' },
       }),
     });
+    clearTimeout(timer);
 
+    const rawRespText = await response.text();
     if (!response.ok) {
-      const errText = await response.text();
-      throw new Error(`OpenAI API error (${response.status}): ${errText}`);
+      throw new Error(`OpenAI API error (${response.status}): ${rawRespText.slice(0, 240)}`);
     }
 
-    const data = await response.json();
+    const data = parseAiJsonSafely(rawRespText);
     const contentText = data.choices?.[0]?.message?.content || '{}';
-    const parsed: GeneratedArticleResult = JSON.parse(contentText);
+    const parsed = parseAiJsonSafely(contentText);
 
-    return parsed;
+    const fallback = generateFallbackMockArticle(params.topic, params.keywords, category, language);
+    const safeSlug =
+      String(parsed.slug || '')
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, '-')
+        .replace(/(^-|-$)/g, '') || fallback.slug;
+
+    return {
+      title: String(parsed.title || fallback.title),
+      slug: safeSlug,
+      summary: String(parsed.summary || fallback.summary),
+      content: String(parsed.content || fallback.content),
+      category: String(parsed.category || category || 'Technical Guide'),
+      tags: Array.isArray(parsed.tags) && parsed.tags.length > 0 ? parsed.tags : fallback.tags,
+      metaTitle: String(parsed.metaTitle || `${parsed.title || fallback.title} | ArmorTherm`).slice(0, 120),
+      metaKeywords: String(parsed.metaKeywords || params.keywords || fallback.metaKeywords),
+      metaDescription: String(parsed.metaDescription || parsed.summary || fallback.metaDescription).slice(0, 200),
+      faqs: Array.isArray(parsed.faqs) && parsed.faqs.length > 0 ? parsed.faqs : fallback.faqs,
+    };
   } catch (error) {
-    console.error('[AI SEO Engine] API call failed, generating fallback:', error);
+    console.error('[AI SEO Engine] API call failed or timed out, generating structured fallback:', error);
     return generateFallbackMockArticle(params.topic, params.keywords, category, language);
   }
 }

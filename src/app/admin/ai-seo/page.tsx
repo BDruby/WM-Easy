@@ -14,8 +14,65 @@ import {
   FileText,
   AlertCircle,
   ChevronDown,
-  Layers
+  Layers,
+  Send,
+  ExternalLink
 } from 'lucide-react';
+import Link from 'next/link';
+
+const SEO_TOPIC_BLUEPRINTS = [
+  {
+    label: '中东/热带 HVAC 橡塑防结露',
+    topic: 'Preventing Chilled-Water HVAC Pipe Condensation in High-Humidity Climates with Class 0 Elastomeric Rubber Foam',
+    keywords: 'BS 476 Class 0 rubber foam, HVAC duct insulation, vapor resistance mu 10000, Dubai chilled water piping',
+    category: 'Technical Guide',
+  },
+  {
+    label: '欧美 A1 玻璃棉防火幕墙规范',
+    topic: 'Euroclass A1 Non-Combustible Glass Wool vs Rock Wool for Commercial Curtain Walls and Steel Roofs',
+    keywords: 'EN 13501-1 Class A1 glass wool, curtain wall thermal insulation, ASTM C518 conductivity, fireproof building blanket',
+    category: 'Standards & Testing',
+  },
+  {
+    label: '40HQ 真空压缩海运省 50% 运费',
+    topic: 'How Vacuum-Compressed Glass Wool Roll Packing Cuts 40HQ Ocean Freight Costs by Up to 50% for Importers',
+    keywords: 'vacuum compressed glass wool 40HQ loading, insulation export container optimization, wholesale glass wool factory',
+    category: 'Industry Insights',
+  },
+  {
+    label: '工业阀门保温套 ASTM 节能测算',
+    topic: 'ASTM C1129 Heat-Loss Audit: Calculating 6-Month ROI of Removable Steam Valve Insulation Jackets',
+    keywords: 'removable valve insulation jacket, steam flange thermal blanket, industrial heat loss ROI, 1000C high temp jacket',
+    category: 'Case Studies',
+  },
+  {
+    label: '商业空间 NRC 0.95 声学吸音板',
+    topic: 'Specifying NRC 0.95 Fabric-Wrapped Glass Wool Acoustic Panels for Auditoriums, Cinemas, and Studios',
+    keywords: 'NRC 0.95 acoustic wall panel, ASTM E84 Class A soundproofing, architectural glass wool absorber',
+    category: 'Technical Guide',
+  },
+  {
+    label: '数据中心暖通隔热降噪方案',
+    topic: 'Hyperscale Data Center Thermal & Acoustic Insulation: Class 0 Rubber Foam and A1 Duct Liner Engineering',
+    keywords: 'data center HVAC insulation, closed cell rubber foam sheet, anti-condensation chilled water pipe, MEP specification',
+    category: 'Case Studies',
+  },
+];
+
+async function parseApiJson(res: Response): Promise<any> {
+  const raw = await res.text();
+  const trimmed = raw.trim();
+  if (trimmed.startsWith('<!DOCTYPE') || trimmed.startsWith('<html')) {
+    throw new Error(
+      `服务器返回了 HTML 页面 (HTTP ${res.status})，通常是反向代理超时或登录态过期。请刷新登录或检查「系统设置 → AI Engine」中的模型响应速度与 Base URL。`
+    );
+  }
+  try {
+    return JSON.parse(trimmed);
+  } catch {
+    throw new Error(`接口返回了非 JSON 数据 (HTTP ${res.status})：${trimmed.slice(0, 120)}`);
+  }
+}
 
 interface AiTask {
   id: string;
@@ -98,10 +155,10 @@ export default function AdminAiSeoPage() {
         }),
       });
 
-      const data = await res.json();
+      const data = await parseApiJson(res);
       if (!res.ok) throw new Error(data.error || 'Generation failed');
 
-      setGenResult(data.article);
+      setGenResult({ ...data.article, isPublished: Boolean(data.savedArticle) });
     } catch (err: any) {
       setGenError(err.message || 'AI Generation failed');
     } finally {
@@ -168,13 +225,14 @@ export default function AdminAiSeoPage() {
     setExecutingTaskId(taskId);
     try {
       const res = await fetch(`/api/ai/tasks/${taskId}`, { method: 'POST' });
-      const data = await res.json();
+      const data = await parseApiJson(res);
+      if (!res.ok) throw new Error(data.error || '任务执行失败');
       if (data.success) {
-        alert('AI SEO Task executed successfully! New article published.');
+        alert('AI SEO 定时任务已立即执行并成功发布新文章！');
         fetchTasks();
       }
-    } catch (e) {
-      console.error(e);
+    } catch (e: any) {
+      alert(e.message || '执行失败，请检查 AI 模型配置');
     } finally {
       setExecutingTaskId(null);
     }
@@ -215,6 +273,46 @@ export default function AdminAiSeoPage() {
         </button>
       </div>
 
+      {/* SEO & GEO Live Health Strip */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 border border-rule rounded overflow-hidden bg-rule gap-px text-xs">
+        <div className="bg-surface p-4">
+          <div className="text-[11px] text-graphite">活跃定时发文任务</div>
+          <div className="font-mono text-2xl font-bold text-ink mt-1 tabular-nums">
+            {tasks.filter((t) => t.isEnabled).length} / {tasks.length}
+          </div>
+        </div>
+        <div className="bg-surface p-4">
+          <div className="text-[11px] text-graphite">任务累计自动产出文章</div>
+          <div className="font-mono text-2xl font-bold text-terracotta mt-1 tabular-nums">
+            {tasks.reduce((sum, t) => sum + (t.articlesGenerated || 0), 0)} 篇
+          </div>
+        </div>
+        <a
+          href="/sitemap.xml"
+          target="_blank"
+          rel="noopener noreferrer"
+          className="bg-surface hover:bg-stonebg p-4 flex items-center justify-between transition"
+        >
+          <div>
+            <div className="text-[11px] text-graphite">Google 实时索引地图</div>
+            <div className="font-mono text-xs font-bold text-ink mt-1">/sitemap.xml</div>
+          </div>
+          <ExternalLink className="w-4 h-4 text-terracotta" />
+        </a>
+        <a
+          href="/llms.txt"
+          target="_blank"
+          rel="noopener noreferrer"
+          className="bg-surface hover:bg-stonebg p-4 flex items-center justify-between transition"
+        >
+          <div>
+            <div className="text-[11px] text-graphite">AI 搜索 GEO 喂料文件</div>
+            <div className="font-mono text-xs font-bold text-ink mt-1">/llms.txt</div>
+          </div>
+          <ExternalLink className="w-4 h-4 text-terracotta" />
+        </a>
+      </div>
+
       {/* Section 1: Instant AI Article Generator */}
       <div className="glass-panel p-6 sm:p-8 space-y-6">
         <div className="flex items-center justify-between border-b border-rule pb-4">
@@ -224,8 +322,31 @@ export default function AdminAiSeoPage() {
               即时 AI 白皮书生成器与一键发布
             </h2>
             <p className="text-xs text-graphite mt-0.5">
-              输入目标保温主题与关键词，自动生成 1200+ 词外贸专业技术文章及 FAQ 结构化问答。
+              自动植入产品目录与 40HQ 装柜计算器转化内链，生成含参数表 + FAQPage Schema 的专业外贸文章（已内置 45s 防超时与 JSON 容错保护）。
             </p>
+          </div>
+        </div>
+
+        {/* High-Intent B2B Topic Presets */}
+        <div className="space-y-2">
+          <div className="font-mono text-[10px] uppercase tracking-wider font-bold text-graphite">
+            一键选用高转化外贸保温选题（自动填充英文主题与长尾词）：
+          </div>
+          <div className="flex flex-wrap gap-1.5">
+            {SEO_TOPIC_BLUEPRINTS.map((bp) => (
+              <button
+                key={bp.label}
+                type="button"
+                onClick={() => {
+                  setGenTopic(bp.topic);
+                  setGenKeywords(bp.keywords);
+                  setGenCategory(bp.category);
+                }}
+                className="px-2.5 py-1.5 rounded bg-stonebg hover:bg-terracotta-wash border border-rule hover:border-terracotta text-[11px] font-semibold text-ink transition"
+              >
+                + {bp.label}
+              </button>
+            ))}
           </div>
         </div>
 
@@ -341,15 +462,29 @@ export default function AdminAiSeoPage() {
               <div><strong className="text-ink">已生成 FAQ 问答对：</strong> {genResult.faqs?.length || 0} 条</div>
             </div>
 
-            <div className="pt-2">
-              <a
-                href={`/news/${genResult.slug}`}
-                target="_blank"
-                className="inline-flex items-center gap-1.5 px-4 py-2 rounded bg-terracotta-wash text-terracotta text-xs font-semibold border border-terracotta-border"
+            <div className="pt-2 flex flex-wrap items-center gap-2.5">
+              {genResult.isPublished && (
+                <a
+                  href={`/news/${genResult.slug}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded bg-terracotta-wash text-terracotta text-xs font-semibold border border-terracotta-border"
+                >
+                  <span>打开查看前台文章页面</span>
+                  <ExternalLink className="w-3.5 h-3.5" />
+                </a>
+              )}
+              <Link
+                href={`/admin/email-marketing?group=ALL&title=${encodeURIComponent(
+                  `白皮书推送: ${genResult.title.slice(0, 40)}`
+                )}&subject=${encodeURIComponent(genResult.title)}&articleSlug=${encodeURIComponent(
+                  genResult.slug || ''
+                )}&summary=${encodeURIComponent(genResult.summary || '')}`}
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded bg-ink hover:bg-stone-800 text-white text-xs font-semibold transition"
               >
-                <span>打开查看前台文章页面</span>
-                <span>→</span>
-              </a>
+                <Send className="w-3.5 h-3.5" />
+                <span>一键转成 EDM 邮件群发给潜客/客户</span>
+              </Link>
             </div>
           </div>
         )}
