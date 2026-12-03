@@ -259,15 +259,19 @@ body {
   box-shadow: 0 0 0 2px rgba(200, 62, 27, 0.12) !important;
 }
 
-.admin-v2-shell [class*="bg-brand-accent"],
-.admin-v2-shell [class*="bg-brand-accent"] *,
-.admin-v2-shell [class*="bg-terracotta"],
-.admin-v2-shell [class*="bg-terracotta"] *,
+.admin-v2-shell .bg-brand-accent,
+.admin-v2-shell .bg-brand-accent *,
+.admin-v2-shell .bg-terracotta,
+.admin-v2-shell .bg-terracotta *,
 .admin-v2-shell [class*="from-brand-accent"],
 .admin-v2-shell [class*="from-brand-accent"] *,
 .admin-v2-shell .bg-ink,
 .admin-v2-shell .bg-ink * {
   color: #FFFFFF !important;
+}
+
+.admin-v2-shell .bg-terracotta-wash {
+  color: #16181A !important;
 }
 
 .admin-v2-shell [class*="from-brand-accent"] {

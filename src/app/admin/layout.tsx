@@ -136,10 +136,10 @@ function AdminLayoutInner({ children }: { children: React.ReactNode }) {
               <Link
                 key={item.href}
                 href={item.href}
-                className={`relative flex items-center justify-between px-3 py-2 rounded text-xs font-semibold transition ${
+                className={`relative flex items-center justify-between px-3 py-2 rounded text-xs transition ${
                   isActive
-                    ? 'bg-terracotta-wash text-ink'
-                    : 'text-graphite hover:text-ink hover:bg-stonebg'
+                    ? 'bg-terracotta-wash text-ink font-bold'
+                    : 'text-graphite font-semibold hover:text-ink hover:bg-stonebg'
                 }`}
               >
                 {isActive && (
