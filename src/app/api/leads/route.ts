@@ -12,6 +12,7 @@ export async function GET(req: NextRequest) {
   const region = searchParams.get('region') || '';
   const industry = searchParams.get('industry') || '';
   const status = searchParams.get('status') || '';
+  const source = searchParams.get('source') || '';
   const hasEmail = searchParams.get('hasEmail');
   const q = searchParams.get('q') || '';
   const page = Math.max(1, parseInt(searchParams.get('page') || '1', 10));
@@ -28,6 +29,11 @@ export async function GET(req: NextRequest) {
   if (status) {
     where.status = status;
   }
+  if (source === 'FACEBOOK_ALL') {
+    where.source = { in: ['FACEBOOK_PUBLIC', 'FACEBOOK_EXTENSION'] };
+  } else if (source) {
+    where.source = source;
+  }
   if (hasEmail === 'true') {
     where.email = { not: null };
   } else if (hasEmail === 'false') {
@@ -40,11 +46,12 @@ export async function GET(req: NextRequest) {
       { phone: { contains: q, mode: 'insensitive' } },
       { website: { contains: q, mode: 'insensitive' } },
       { address: { contains: q, mode: 'insensitive' } },
+      { socialLinks: { contains: q, mode: 'insensitive' } },
     ];
   }
 
   try {
-    const [leads, total, stats] = await Promise.all([
+    const [leads, total, stats, sourceStats] = await Promise.all([
       prisma.marketingLead.findMany({
         where,
         orderBy: { createdAt: 'desc' },
@@ -54,6 +61,10 @@ export async function GET(req: NextRequest) {
       prisma.marketingLead.count({ where }),
       prisma.marketingLead.groupBy({
         by: ['status'],
+        _count: { id: true },
+      }),
+      prisma.marketingLead.groupBy({
+        by: ['source'],
         _count: { id: true },
       }),
     ]);
@@ -75,6 +86,10 @@ export async function GET(req: NextRequest) {
         leadsWithEmail: emailCount,
         byStatus: stats.reduce((acc: any, curr) => {
           acc[curr.status] = curr._count.id;
+          return acc;
+        }, {}),
+        bySource: sourceStats.reduce((acc: any, curr) => {
+          acc[curr.source] = curr._count.id;
           return acc;
         }, {}),
       },

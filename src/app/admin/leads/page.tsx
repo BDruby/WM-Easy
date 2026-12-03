@@ -24,8 +24,13 @@ import {
   Key,
   Layers,
   ChevronRight,
-  Info
+  Info,
+  MessageCircle,
+  Chrome,
+  Radar
 } from 'lucide-react';
+import LeadIcebreakerModal from '@/components/admin/LeadIcebreakerModal';
+import FbCopilotConfigCard from '@/components/admin/FbCopilotConfigCard';
 
 interface Lead {
   id: string;
@@ -41,29 +46,58 @@ interface Lead {
   source: string;
   status: string;
   lastEmailedAt: string | null;
+  socialLinks?: string | null;
+  notes?: string | null;
   createdAt: string;
+}
+
+function parseLeadSocial(raw?: string | null): {
+  facebook?: string;
+  messenger?: string;
+  whatsapp?: string;
+  icpScore?: number;
+  icpTier?: 'HIGH' | 'MEDIUM' | 'LOW';
+  matchedProducts?: string[];
+} {
+  if (!raw) return {};
+  try {
+    return JSON.parse(raw) || {};
+  } catch {
+    return {};
+  }
 }
 
 export default function AdminLeadsPage() {
   const [leads, setLeads] = useState<Lead[]>([]);
   const [loading, setLoading] = useState(true);
   const [pagination, setPagination] = useState({ total: 0, page: 1, limit: 50, totalPages: 1 });
-  const [stats, setStats] = useState({ totalLeads: 0, leadsWithEmail: 0, byStatus: {} as Record<string, number> });
+  const [stats, setStats] = useState({
+    totalLeads: 0,
+    leadsWithEmail: 0,
+    byStatus: {} as Record<string, number>,
+    bySource: {} as Record<string, number>,
+  });
 
   // Filters
   const [filterRegion, setFilterRegion] = useState('');
   const [filterIndustry, setFilterIndustry] = useState('');
   const [filterHasEmail, setFilterHasEmail] = useState<'all' | 'true' | 'false'>('all');
   const [filterStatus, setFilterStatus] = useState('');
+  const [filterSource, setFilterSource] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
 
-  // Scraping Drawer / Panel State
-  const [scrapeRegion, setScrapeRegion] = useState('Irvine, CA');
-  const [scrapeIndustry, setScrapeIndustry] = useState('Construction Company');
+  // Engine Tab & Scraping State
+  const [radarTab, setRadarTab] = useState<'facebook_public' | 'places' | 'extension'>('facebook_public');
+  const [scrapeRegion, setScrapeRegion] = useState('Dubai');
+  const [scrapeIndustry, setScrapeIndustry] = useState('HVAC Contractor');
+  const [fbExtraKeywords, setFbExtraKeywords] = useState('insulation OR duct OR MEP');
   const [apiKey, setApiKey] = useState('');
   const [enrichEmails, setEnrichEmails] = useState(true);
   const [isScraping, setIsScraping] = useState(false);
   const [scrapeMessage, setScrapeMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
+
+  // AI Icebreaker Modal Lead
+  const [icebreakerLead, setIcebreakerLead] = useState<Lead | null>(null);
 
   // Selection
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
@@ -102,6 +136,7 @@ Web: <a href="https://armortherm.com">www.armortherm.com</a></p>`);
       if (filterRegion) params.append('region', filterRegion);
       if (filterIndustry) params.append('industry', filterIndustry);
       if (filterStatus) params.append('status', filterStatus);
+      if (filterSource) params.append('source', filterSource);
       if (filterHasEmail !== 'all') params.append('hasEmail', filterHasEmail);
       if (searchQuery) params.append('q', searchQuery);
 
@@ -121,7 +156,7 @@ Web: <a href="https://armortherm.com">www.armortherm.com</a></p>`);
 
   useEffect(() => {
     fetchLeads(1);
-  }, [filterRegion, filterIndustry, filterHasEmail, filterStatus]);
+  }, [filterRegion, filterIndustry, filterHasEmail, filterStatus, filterSource]);
 
   // Handle Search Enter
   const handleSearchSubmit = (e: React.FormEvent) => {
@@ -129,7 +164,7 @@ Web: <a href="https://armortherm.com">www.armortherm.com</a></p>`);
     fetchLeads(1);
   };
 
-  // Trigger Scrape
+  // Trigger Scrape (Supports both Engine D Facebook Public Radar & Google Places/OSM)
   const handleStartScrape = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!scrapeRegion || !scrapeIndustry) return;
@@ -138,15 +173,28 @@ Web: <a href="https://armortherm.com">www.armortherm.com</a></p>`);
     setScrapeMessage(null);
 
     try {
+      const payload =
+        radarTab === 'facebook_public'
+          ? {
+              mode: 'facebook_public',
+              region: scrapeRegion,
+              industry: scrapeIndustry,
+              extraKeywords: fbExtraKeywords,
+              serpApiKey: apiKey || undefined,
+              enrichEmails,
+            }
+          : {
+              mode: 'places',
+              region: scrapeRegion,
+              industry: scrapeIndustry,
+              apiKey: apiKey || undefined,
+              enrichEmails,
+            };
+
       const res = await fetch('/api/leads/search', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          region: scrapeRegion,
-          industry: scrapeIndustry,
-          apiKey: apiKey || undefined,
-          enrichEmails,
-        }),
+        body: JSON.stringify(payload),
       });
 
       const data = await res.json();
@@ -154,7 +202,7 @@ Web: <a href="https://armortherm.com">www.armortherm.com</a></p>`);
 
       setScrapeMessage({
         type: 'success',
-        text: `🎯 ${data.message}`,
+        text: data.message,
       });
       fetchLeads(1);
     } catch (err: any) {
@@ -373,97 +421,176 @@ Web: <a href="https://armortherm.com">www.armortherm.com</a></p>`);
         </div>
       </div>
 
-      {/* Live Scraper / Crawler Box */}
+      {/* Live C+D Dual-Engine Scraper & Extension Hub */}
       <div className="glass-panel p-6 space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-rule pb-3">
-          <div className="flex items-center gap-2">
-            <Search className="w-4 h-4 text-terracotta" />
-            <h2 className="font-display text-sm font-bold text-ink">
-              全球地图与行业潜客定向采集
-            </h2>
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-rule pb-3">
+          <div className="flex flex-wrap items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => {
+                setRadarTab('facebook_public');
+                setScrapeMessage(null);
+              }}
+              className={`px-3.5 py-2 rounded text-xs font-semibold flex items-center gap-1.5 border transition ${
+                radarTab === 'facebook_public'
+                  ? 'bg-terracotta text-white border-terracotta'
+                  : 'bg-surface text-ink border-rule hover:border-ink'
+              }`}
+            >
+              <Radar className="w-3.5 h-3.5" />
+              Facebook 公网雷达（D 引擎 · 零封号）
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setRadarTab('extension');
+                setScrapeMessage(null);
+              }}
+              className={`px-3.5 py-2 rounded text-xs font-semibold flex items-center gap-1.5 border transition ${
+                radarTab === 'extension'
+                  ? 'bg-terracotta text-white border-terracotta'
+                  : 'bg-surface text-ink border-rule hover:border-ink'
+              }`}
+            >
+              <Chrome className="w-3.5 h-3.5" />
+              Chrome 侧边栏插件（C 引擎配置）
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setRadarTab('places');
+                setScrapeMessage(null);
+              }}
+              className={`px-3.5 py-2 rounded text-xs font-semibold flex items-center gap-1.5 border transition ${
+                radarTab === 'places'
+                  ? 'bg-terracotta text-white border-terracotta'
+                  : 'bg-surface text-ink border-rule hover:border-ink'
+              }`}
+            >
+              <Search className="w-3.5 h-3.5" />
+              全球地图与商业目录采集
+            </button>
           </div>
           <span className="text-[11px] text-graphite flex items-center gap-1">
             <Info className="w-3.5 h-3.5 text-terracotta" />
-            支持欧美、中东、东南亚等任意城市与工程关键词
+            {radarTab === 'facebook_public'
+              ? '不登录 FB 账号，通过公开索引批量发现行业商业主页并自动打 ICP 意向分'
+              : radarTab === 'extension'
+                ? '配合 Chrome 右侧边栏，浏览 FB 主页/群组时一键深挖入库与生成破冰语'
+                : '支持欧美、中东、东南亚等任意城市与工程关键词'}
           </span>
         </div>
 
-        <form onSubmit={handleStartScrape} className="grid grid-cols-1 md:grid-cols-4 gap-4 text-xs">
-          <div>
-            <label className="block text-ink font-semibold mb-1 flex items-center gap-1">
-              <MapPin className="w-3 h-3 text-terracotta" /> 目标城市 / 区域 *
-            </label>
-            <input
-              type="text"
-              required
-              value={scrapeRegion}
-              onChange={(e) => setScrapeRegion(e.target.value)}
-              placeholder="例如：Dubai, Munich, Houston"
-              className="w-full px-3 py-2"
-            />
-          </div>
+        {radarTab === 'extension' ? (
+          <FbCopilotConfigCard />
+        ) : (
+          <>
+            <form onSubmit={handleStartScrape} className="grid grid-cols-1 md:grid-cols-4 gap-4 text-xs">
+              <div>
+                <label className="block text-ink font-semibold mb-1 flex items-center gap-1">
+                  <MapPin className="w-3 h-3 text-terracotta" /> 目标城市 / 区域 *
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={scrapeRegion}
+                  onChange={(e) => setScrapeRegion(e.target.value)}
+                  placeholder="例如：Dubai, Munich, Houston"
+                  className="w-full px-3 py-2"
+                />
+              </div>
 
-          <div>
-            <label className="block text-ink font-semibold mb-1 flex items-center gap-1">
-              <Building2 className="w-3 h-3 text-terracotta" /> 行业 / 关键词 *
-            </label>
-            <input
-              type="text"
-              required
-              value={scrapeIndustry}
-              onChange={(e) => setScrapeIndustry(e.target.value)}
-              placeholder="例如：HVAC Contractor, Insulation, MEP"
-              className="w-full px-3 py-2"
-            />
-          </div>
+              <div>
+                <label className="block text-ink font-semibold mb-1 flex items-center gap-1">
+                  <Building2 className="w-3 h-3 text-terracotta" /> 行业 / 关键词 *
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={scrapeIndustry}
+                  onChange={(e) => setScrapeIndustry(e.target.value)}
+                  placeholder="例如：HVAC Contractor, Insulation, MEP"
+                  className="w-full px-3 py-2"
+                />
+              </div>
 
-          <div>
-            <label className="block text-ink font-semibold mb-1 flex items-center gap-1">
-              <Key className="w-3 h-3 text-graphite" /> Google Places API Key（可选）
-            </label>
-            <input
-              type="password"
-              value={apiKey}
-              onChange={(e) => setApiKey(e.target.value)}
-              placeholder="留空则自动启用免费开放采集模式"
-              className="w-full px-3 py-2"
-            />
-          </div>
-
-          <div className="flex flex-col justify-end">
-            <button
-              type="submit"
-              disabled={isScraping}
-              className="w-full py-2.5 bg-terracotta hover:bg-terracotta-hover text-white font-semibold rounded text-xs transition disabled:opacity-50 flex items-center justify-center gap-2"
-            >
-              {isScraping ? (
-                <>
-                  <RefreshCw className="w-4 h-4 animate-spin" />
-                  正在采集并提取邮箱...
-                </>
+              {radarTab === 'facebook_public' ? (
+                <div>
+                  <label className="block text-ink font-semibold mb-1 flex items-center gap-1">
+                    <Sparkles className="w-3 h-3 text-terracotta" /> 附加精准词（可选）
+                  </label>
+                  <input
+                    type="text"
+                    value={fbExtraKeywords}
+                    onChange={(e) => setFbExtraKeywords(e.target.value)}
+                    placeholder="例如：insulation OR duct OR chiller"
+                    className="w-full px-3 py-2"
+                  />
+                </div>
               ) : (
-                <>
-                  <Sparkles className="w-4 h-4" />
-                  开始定向采集买家
-                </>
+                <div>
+                  <label className="block text-ink font-semibold mb-1 flex items-center gap-1">
+                    <Key className="w-3 h-3 text-graphite" /> Google Places API Key（可选）
+                  </label>
+                  <input
+                    type="password"
+                    value={apiKey}
+                    onChange={(e) => setApiKey(e.target.value)}
+                    placeholder="留空则自动启用免费开放采集模式"
+                    className="w-full px-3 py-2"
+                  />
+                </div>
               )}
-            </button>
-          </div>
-        </form>
 
-        <div className="flex items-center gap-4 text-[11px] text-slate-400 pt-1">
-          <label className="flex items-center gap-1.5 cursor-pointer">
-            <input
-              type="checkbox"
-              checked={enrichEmails}
-              onChange={(e) => setEnrichEmails(e.target.checked)}
-              className="rounded bg-slate-950 border-slate-700 text-brand-accent focus:ring-0"
-            />
-            <span className="text-slate-300 font-medium">
-              Deep Web Scraping: Automatically visit company official websites to discover business emails (推荐开启)
-            </span>
-          </label>
-        </div>
+              <div className="flex flex-col justify-end">
+                <button
+                  type="submit"
+                  disabled={isScraping}
+                  className="w-full py-2.5 bg-terracotta hover:bg-terracotta-hover text-white font-semibold rounded text-xs transition disabled:opacity-50 flex items-center justify-center gap-2"
+                >
+                  {isScraping ? (
+                    <>
+                      <RefreshCw className="w-4 h-4 animate-spin" />
+                      {radarTab === 'facebook_public' ? '正在扫描 FB 商业主页...' : '正在采集并提取邮箱...'}
+                    </>
+                  ) : (
+                    <>
+                      <Sparkles className="w-4 h-4" />
+                      {radarTab === 'facebook_public' ? '启动 FB 公网雷达扫描' : '开始定向采集买家'}
+                    </>
+                  )}
+                </button>
+              </div>
+            </form>
+
+            <div className="flex flex-wrap items-center justify-between gap-4 text-[11px] text-slate-400 pt-1">
+              <label className="flex items-center gap-1.5 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={enrichEmails}
+                  onChange={(e) => setEnrichEmails(e.target.checked)}
+                  className="rounded bg-slate-950 border-slate-700 text-brand-accent focus:ring-0"
+                />
+                <span className="text-slate-300 font-medium">
+                  同步官网深度富化：发现企业官网时自动提取公开企业邮箱与社交链接（推荐开启）
+                </span>
+              </label>
+
+              {radarTab === 'facebook_public' && (
+                <div className="flex items-center gap-2">
+                  <span className="text-graphite">可选 SerpApi Key：</span>
+                  <input
+                    type="password"
+                    value={apiKey}
+                    onChange={(e) => setApiKey(e.target.value)}
+                    placeholder="留空免费使用公开引擎"
+                    className="px-2.5 py-1 text-[11px] w-44"
+                  />
+                </div>
+              )}
+            </div>
+          </>
+        )}
 
         {scrapeMessage && (
           <div
@@ -524,6 +651,20 @@ Web: <a href="https://armortherm.com">www.armortherm.com</a></p>`);
             <option value="all">All Email States</option>
             <option value="true">Has Email Only (有邮箱)</option>
             <option value="false">Missing Email (无邮箱)</option>
+          </select>
+
+          {/* Source Filter */}
+          <select
+            value={filterSource}
+            onChange={(e) => setFilterSource(e.target.value)}
+            className="bg-slate-950 border border-slate-800 rounded-xl px-3 py-1.5 text-white text-xs focus:border-brand-teal focus:outline-none"
+          >
+            <option value="">全部来源 (All Sources)</option>
+            <option value="FACEBOOK_ALL">Facebook 全部线索</option>
+            <option value="FACEBOOK_EXTENSION">FB 侧边栏插件 (C 引擎)</option>
+            <option value="FACEBOOK_PUBLIC">FB 公网雷达 (D 引擎)</option>
+            <option value="GOOGLE_PLACES">Google Places</option>
+            <option value="OPENSTREETMAP">开放地图目录</option>
           </select>
 
           {/* Status Filter */}
@@ -598,6 +739,11 @@ Web: <a href="https://armortherm.com">www.armortherm.com</a></p>`);
               ) : (
                 leads.map((lead) => {
                   const isSelected = selectedIds.includes(lead.id);
+                  const social = parseLeadSocial(lead.socialLinks);
+                  const isFacebookLead =
+                    lead.source === 'FACEBOOK_EXTENSION' ||
+                    lead.source === 'FACEBOOK_PUBLIC' ||
+                    Boolean(social.facebook);
                   return (
                     <tr
                       key={lead.id}
@@ -618,10 +764,31 @@ Web: <a href="https://armortherm.com">www.armortherm.com</a></p>`);
                         </button>
                       </td>
 
-                      {/* Company Name & Rating */}
+                      {/* Company Name, Source & ICP Score */}
                       <td className="py-3.5 px-4">
-                        <div className="font-bold text-white flex items-center gap-1.5">
-                          {lead.companyName}
+                        <div className="font-bold text-white flex flex-wrap items-center gap-1.5">
+                          <span>{lead.companyName}</span>
+                          {lead.source === 'FACEBOOK_EXTENSION' && (
+                            <span className="px-1.5 py-0.5 rounded bg-blue-50 text-blue-700 border border-blue-200 font-mono text-[10px] font-bold">
+                              FB 插件
+                            </span>
+                          )}
+                          {lead.source === 'FACEBOOK_PUBLIC' && (
+                            <span className="px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-700 border border-indigo-200 font-mono text-[10px] font-bold">
+                              FB 雷达
+                            </span>
+                          )}
+                          {typeof social.icpScore === 'number' && (
+                            <span
+                              className={`px-1.5 py-0.5 rounded font-mono text-[10px] font-bold border ${
+                                social.icpScore >= 75
+                                  ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
+                                  : 'bg-amber-50 text-amber-800 border-amber-200'
+                              }`}
+                            >
+                              ICP {social.icpScore}
+                            </span>
+                          )}
                           {lead.rating && (
                             <span className="flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 text-[10px] font-semibold">
                               <Star className="w-2.5 h-2.5 fill-amber-300" />
@@ -637,8 +804,8 @@ Web: <a href="https://armortherm.com">www.armortherm.com</a></p>`);
                       {/* Region & Address */}
                       <td className="py-3.5 px-4">
                         <span className="font-semibold text-slate-200 block">{lead.region}</span>
-                        <span className="text-[10px] text-slate-400 truncate max-w-xs block" title={lead.address || ''}>
-                          {lead.address || 'Address not listed'}
+                        <span className="text-[10px] text-slate-400 truncate max-w-xs block" title={lead.address || lead.notes || ''}>
+                          {lead.address || (isFacebookLead && lead.notes ? lead.notes.slice(0, 60) : 'Address not listed')}
                         </span>
                       </td>
 
@@ -654,21 +821,33 @@ Web: <a href="https://armortherm.com">www.armortherm.com</a></p>`);
                         )}
                       </td>
 
-                      {/* Website */}
-                      <td className="py-3.5 px-4">
+                      {/* Website & Facebook Page */}
+                      <td className="py-3.5 px-4 space-y-1">
                         {lead.website ? (
                           <a
                             href={lead.website.startsWith('http') ? lead.website : `https://${lead.website}`}
                             target="_blank"
                             rel="noopener noreferrer"
-                            className="text-cyan-400 hover:underline flex items-center gap-1 truncate max-w-[140px]"
+                            className="text-cyan-400 hover:underline flex items-center gap-1 truncate max-w-[150px]"
                           >
                             <Globe className="w-3 h-3 flex-shrink-0" />
                             <span className="truncate">{lead.website.replace(/^https?:\/\//, '')}</span>
                             <ExternalLink className="w-2.5 h-2.5 flex-shrink-0 opacity-70" />
                           </a>
-                        ) : (
+                        ) : !social.facebook ? (
                           <span className="text-slate-600">—</span>
+                        ) : null}
+                        {social.facebook && (
+                          <a
+                            href={social.facebook}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="text-terracotta hover:underline flex items-center gap-1 truncate max-w-[150px] text-[11px] font-medium"
+                          >
+                            <MessageCircle className="w-3 h-3 flex-shrink-0" />
+                            <span className="truncate">Facebook 主页</span>
+                            <ExternalLink className="w-2.5 h-2.5 flex-shrink-0 opacity-70" />
+                          </a>
                         )}
                       </td>
 
@@ -717,6 +896,14 @@ Web: <a href="https://armortherm.com">www.armortherm.com</a></p>`);
                       {/* Action */}
                       <td className="py-3.5 px-4 text-right">
                         <div className="flex items-center justify-end gap-1.5">
+                          <button
+                            onClick={() => setIcebreakerLead(lead)}
+                            title="AI 破冰话术（Messenger / WhatsApp / Email）"
+                            className="px-2.5 py-1.5 bg-terracotta hover:bg-terracotta-hover text-white rounded text-[11px] font-semibold inline-flex items-center gap-1 transition whitespace-nowrap"
+                          >
+                            <Sparkles className="w-3 h-3" />
+                            AI 破冰
+                          </button>
                           {lead.email && (
                             <button
                               onClick={() => {
@@ -873,6 +1060,13 @@ Web: <a href="https://armortherm.com">www.armortherm.com</a></p>`);
           </div>
         </div>
       )}
+
+      {/* AI Icebreaker & Multi-Channel Outreach Modal */}
+      <LeadIcebreakerModal
+        lead={icebreakerLead}
+        onClose={() => setIcebreakerLead(null)}
+        onSent={() => fetchLeads(pagination.page)}
+      />
     </div>
   );
 }

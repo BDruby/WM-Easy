@@ -1,0 +1,201 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ArmorTherm FB Copilot</title>
+  <link rel="stylesheet" href="sidepanel.css" />
+</head>
+<body>
+  <div class="app">
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-mark">AT</div>
+        <div>
+          <div class="brand-title">ARMORTHERM</div>
+          <div class="brand-sub">FB B2B COPILOT · C+D FUSION</div>
+        </div>
+      </div>
+      <button id="btnToggleConfig" class="icon-btn" title="连接设置">设置</button>
+    </header>
+
+    <!-- Collapsible Server Connection Config -->
+    <section id="configPanel" class="card config-panel hidden">
+      <div class="section-label">ARMORTHERM CRM 连接配置</div>
+      <div class="field">
+        <label for="serverUrl">独立站地址</label>
+        <input id="serverUrl" type="url" placeholder="https://www.armortherm.com" />
+      </div>
+      <div class="field">
+        <label for="extToken">Extension Sync Token（后台 /admin/leads 获取）</label>
+        <input id="extToken" type="password" placeholder="at_ext_..." />
+      </div>
+      <div class="row gap-8">
+        <button id="btnSaveConfig" class="btn btn-primary flex-1">保存连接配置</button>
+      </div>
+      <div id="configStatus" class="status-note"></div>
+    </section>
+
+    <!-- Mode Tabs -->
+    <nav class="tabs">
+      <button class="tab active" data-tab="capture">1. 识别与入库</button>
+      <button class="tab" data-tab="icebreaker">2. AI 一键破冰</button>
+    </nav>
+
+    <!-- TAB 1: CAPTURE & SYNC -->
+    <main id="tab-capture" class="tab-content active">
+      <div class="card">
+        <div class="row between center">
+          <div>
+            <div class="card-title">当前页面公开商机提取</div>
+            <div class="muted">支持 Facebook 商业主页、群组帖子与广告资料库</div>
+          </div>
+          <span id="dedupeBadge" class="badge badge-neutral">待检测</span>
+        </div>
+
+        <button id="btnExtract" class="btn btn-dark full mt-10">
+          扫描当前 Facebook 页面公开信息
+        </button>
+      </div>
+
+      <div class="card">
+        <div class="section-label">潜客档案（可手工微调后入库）</div>
+
+        <div class="field">
+          <label for="companyName">公司 / 主页名称 *</label>
+          <input id="companyName" type="text" placeholder="例如：Gulf MEP Contracting LLC" />
+        </div>
+
+        <div class="grid-2">
+          <div class="field">
+            <label for="industry">行业 / 类别</label>
+            <input id="industry" type="text" placeholder="HVAC / Insulation" />
+          </div>
+          <div class="field">
+            <label for="region">国家 / 城市</label>
+            <input id="region" type="text" placeholder="Dubai, UAE" />
+          </div>
+        </div>
+
+        <div class="grid-2">
+          <div class="field">
+            <label for="email">公开邮箱</label>
+            <input id="email" type="email" placeholder="sales@company.com" />
+          </div>
+          <div class="field">
+            <label for="phone">电话 / WhatsApp</label>
+            <input id="phone" type="text" placeholder="+971 ..." />
+          </div>
+        </div>
+
+        <div class="field">
+          <label for="website">企业官网</label>
+          <input id="website" type="url" placeholder="https://..." />
+        </div>
+
+        <div class="field">
+          <label for="facebookUrl">Facebook 主页 URL</label>
+          <input id="facebookUrl" type="url" placeholder="https://www.facebook.com/..." />
+        </div>
+
+        <div class="field">
+          <label for="bio">主页简介与最新工程动态（供 AI 破冰个性化参考）</label>
+          <textarea id="bio" rows="3" placeholder="点击上方扫描按钮自动提取，或粘贴对方最近发帖..."></textarea>
+        </div>
+
+        <label class="checkbox-row">
+          <input id="enrichWebsite" type="checkbox" checked />
+          <span>入库时自动抓取对方官网补全企业邮箱</span>
+        </label>
+
+        <div class="row gap-8 mt-10">
+          <button id="btnSyncLead" class="btn btn-primary flex-1">同步入库 ArmorTherm</button>
+          <button id="btnGoIcebreaker" class="btn btn-outline">直接生成破冰 →</button>
+        </div>
+
+        <div id="syncFeedback" class="feedback hidden"></div>
+      </div>
+    </main>
+
+    <!-- TAB 2: AI ICEBREAKER -->
+    <main id="tab-icebreaker" class="tab-content">
+      <div class="card">
+        <div class="section-label">破冰渠道与目标语种</div>
+        <div class="grid-2">
+          <div class="field">
+            <label for="outreachChannel">触达渠道</label>
+            <select id="outreachChannel">
+              <option value="messenger">Facebook Messenger</option>
+              <option value="whatsapp">WhatsApp</option>
+              <option value="email">Email 开发信</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="outreachLang">目标语言</label>
+            <select id="outreachLang">
+              <option value="English">English</option>
+              <option value="Spanish">Español (西语)</option>
+              <option value="Arabic">العربية (阿语)</option>
+              <option value="German">Deutsch (德语)</option>
+              <option value="French">Français (法语)</option>
+              <option value="Chinese">中文</option>
+            </select>
+          </div>
+        </div>
+
+        <button id="btnGenerateIcebreaker" class="btn btn-primary full mt-6">
+          生成 3 套 AI 定制破冰话术 + ICP 评分
+        </button>
+      </div>
+
+      <!-- ICP Score Output -->
+      <div id="icpCard" class="card hidden">
+        <div class="row between center">
+          <span class="mono-strong">ICP 意向评分：<span id="icpScoreVal">--</span> / 100</span>
+          <span id="icpTierBadge" class="badge badge-success">HIGH</span>
+        </div>
+        <p id="icpReason" class="muted mt-6"></p>
+        <div id="matchedProducts" class="tag-list mt-6"></div>
+      </div>
+
+      <!-- 3 Variants Selector & Editor -->
+      <div id="variantsCard" class="card hidden">
+        <div class="section-label">选择切入角度（可人工微调）</div>
+        <div id="angleTabs" class="angle-tabs"></div>
+
+        <div id="subjectField" class="field hidden mt-8">
+          <label for="icebreakerSubject">邮件主题</label>
+          <input id="icebreakerSubject" type="text" />
+        </div>
+
+        <div class="field mt-8">
+          <label for="icebreakerText">破冰话术正文</label>
+          <textarea id="icebreakerText" rows="6"></textarea>
+        </div>
+
+        <div class="action-stack mt-10">
+          <button id="btnInsertMessenger" class="btn btn-primary full">
+            一键填入 Messenger 聊天输入框（人工确认回车发送）
+          </button>
+          <div class="row gap-8">
+            <button id="btnOpenWhatsApp" class="btn btn-emerald flex-1">
+              打开 WhatsApp 破冰
+            </button>
+            <button id="btnCopyIcebreaker" class="btn btn-outline flex-1">
+              复制话术
+            </button>
+          </div>
+        </div>
+
+        <div id="icebreakerFeedback" class="feedback hidden"></div>
+      </div>
+    </main>
+
+    <footer class="footer-note">
+      人机协同安全模式 · 仅读取当前页可见公开信息 · 话术由人工确认后发送
+    </footer>
+  </div>
+
+  <script src="sidepanel.js"></script>
+</body>
+</html>
