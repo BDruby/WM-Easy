@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import './globals.css';
 import Navbar from '@/components/layout/Navbar';
 import Footer from '@/components/layout/Footer';
+import MetaPixelTracker from '@/components/analytics/MetaPixelTracker';
 import { getAllSettings } from '@/lib/settings';
 import { generateOrganizationSchema } from '@/lib/geo-schema';
 import Script from 'next/script';
@@ -137,6 +138,8 @@ export default async function RootLayout({
           strategy="afterInteractive"
           src="//translate.google.com/translate_a/element.js?cb=googleTranslateElementInit"
         />
+
+        <MetaPixelTracker pixelId={settings.metaPixelId} />
 
         <Navbar />
         <main className="flex-grow">{children}</main>

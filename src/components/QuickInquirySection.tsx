@@ -12,6 +12,7 @@ import {
   Video,
 } from 'lucide-react';
 import TurnstileWidget from '@/components/TurnstileWidget';
+import { trackMetaEvent } from '@/lib/meta-pixel-client';
 
 const VOLUME_TIERS = ['Free Sample Box', 'Trial / LCL', '1×20GP', '1×40HQ+', 'OEM Custom'];
 
@@ -79,6 +80,18 @@ export default function QuickInquirySection() {
 
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Failed to submit inquiry');
+
+      trackMetaEvent('Lead', {
+        email: formData.email,
+        phone: formData.phone,
+        firstName: formData.name.split(/\s+/)[0],
+        customData: {
+          content_name: materialSystem,
+          content_category: `${requestType} · ${volumeTier}`,
+          value: requestType === 'sample' ? 50 : 250,
+          currency: 'USD',
+        },
+      });
 
       setSuccess(true);
       setFormData({ name: '', email: '', phone: '', company: '', country: '', message: '' });

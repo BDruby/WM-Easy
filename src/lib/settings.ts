@@ -69,6 +69,14 @@ export interface SiteSettings {
   facebookDomainVerification: string;
   customHeadHtml: string;
   customBodyHtml: string;
+
+  // Meta Pixel, Conversions API (CAPI) & Lead Ads Webhook
+  metaPixelId: string;
+  metaCapiToken: string;
+  metaTestEventCode: string;
+  metaWebhookVerifyToken: string;
+  metaPageAccessToken: string;
+  metaAutoReplyEnabled: string; // "true" or "false"
 }
 
 export const defaultSettings: SiteSettings = {
@@ -134,6 +142,13 @@ Format the output in valid JSON matching the requested schema.`,
   facebookDomainVerification: '',
   customHeadHtml: '',
   customBodyHtml: '',
+
+  metaPixelId: process.env.NEXT_PUBLIC_META_PIXEL_ID || '',
+  metaCapiToken: process.env.META_CAPI_ACCESS_TOKEN || '',
+  metaTestEventCode: '',
+  metaWebhookVerifyToken: process.env.META_WEBHOOK_VERIFY_TOKEN || 'armortherm_meta_verify_2026',
+  metaPageAccessToken: process.env.META_PAGE_ACCESS_TOKEN || '',
+  metaAutoReplyEnabled: 'true',
 };
 
 let cachedSettings: { data: SiteSettings; timestamp: number } | null = null;

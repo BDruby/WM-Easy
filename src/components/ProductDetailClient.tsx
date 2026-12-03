@@ -3,6 +3,7 @@
 import React, { useState, useEffect } from 'react';
 import { Send, Package, Video } from 'lucide-react';
 import InquiryModal from '@/components/InquiryModal';
+import { trackMetaEvent } from '@/lib/meta-pixel-client';
 
 export default function ProductDetailClient({
   product,
@@ -15,6 +16,16 @@ export default function ProductDetailClient({
   const [mode, setMode] = useState<'quote' | 'sample' | 'tour'>('quote');
 
   useEffect(() => {
+    trackMetaEvent('ViewContent', {
+      customData: {
+        content_ids: [product.sku || product.id],
+        content_name: product.name,
+        content_type: 'product',
+      },
+    });
+  }, [product.id, product.name, product.sku]);
+
+  useEffect(() => {
     if (autoOpenRfq) {
       setMode('quote');
       setInquiryOpen(true);
@@ -22,6 +33,12 @@ export default function ProductDetailClient({
   }, [autoOpenRfq]);
 
   const openModal = (targetMode: 'quote' | 'sample' | 'tour') => {
+    trackMetaEvent('InitiateCheckout', {
+      customData: {
+        content_name: product.name,
+        content_category: targetMode,
+      },
+    });
     setMode(targetMode);
     setInquiryOpen(true);
   };

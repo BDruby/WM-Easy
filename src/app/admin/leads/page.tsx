@@ -681,6 +681,7 @@ Web: <a href="https://armortherm.com">www.armortherm.com</a></p>`);
           >
             <option value="">全部来源 (All Sources)</option>
             <option value="FACEBOOK_ALL">Facebook 全部线索</option>
+            <option value="FACEBOOK_LEAD_ADS">FB 投流表单 (Webhook 自动入库)</option>
             <option value="FACEBOOK_COMMENT">FB 同行评论区截流</option>
             <option value="FACEBOOK_EXTENSION">FB 侧边栏插件 (C 引擎)</option>
             <option value="FACEBOOK_PUBLIC">FB 公网雷达 (D 引擎)</option>
@@ -790,6 +791,11 @@ Web: <a href="https://armortherm.com">www.armortherm.com</a></p>`);
                       <td className="py-3.5 px-4">
                         <div className="font-bold text-white flex flex-wrap items-center gap-1.5">
                           <span>{lead.companyName}</span>
+                          {lead.source === 'FACEBOOK_LEAD_ADS' && (
+                            <span className="px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-800 border border-emerald-200 font-mono text-[10px] font-bold">
+                              FB 投流表单
+                            </span>
+                          )}
                           {lead.source === 'FACEBOOK_COMMENT' && (
                             <span className="px-1.5 py-0.5 rounded bg-terracotta-wash text-terracotta border border-terracotta-border font-mono text-[10px] font-bold">
                               同行评论截流

@@ -24,10 +24,10 @@ export async function GET() {
     const staticRoutes = [
       '',
       '/products',
+      '/tools/container-calculator',
       '/news',
       '/about',
       '/contact',
-      '/rfq',
     ];
 
     const sitemapXml = `<?xml version="1.0" encoding="UTF-8"?>

@@ -102,6 +102,7 @@ export default function Navbar() {
         },
       ],
     },
+    { name: '40HQ Calculator', href: '/tools/container-calculator' },
     { name: 'Factory & Lab', href: '/about' },
     { name: 'Technical Library', href: '/news' },
     { name: 'Contact & Export', href: '/contact' },

@@ -3,6 +3,7 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { X, Send, CheckCircle2, AlertCircle, ShieldCheck, Clock, Package, Video } from 'lucide-react';
 import TurnstileWidget from '@/components/TurnstileWidget';
+import { trackMetaEvent } from '@/lib/meta-pixel-client';
 
 interface InquiryModalProps {
   isOpen: boolean;
@@ -112,6 +113,18 @@ export default function InquiryModal({
       if (!res.ok) {
         throw new Error(data.error || 'Failed to submit request');
       }
+
+      trackMetaEvent('Lead', {
+        email: formData.email,
+        phone: formData.phone,
+        firstName: formData.name.split(/\s+/)[0],
+        customData: {
+          content_name: formData.productName || currentMeta.title,
+          content_category: volumeTier,
+          value: mode === 'sample' ? 50 : 200,
+          currency: 'USD',
+        },
+      });
 
       setStatus('success');
     } catch (err: any) {

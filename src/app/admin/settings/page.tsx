@@ -22,11 +22,13 @@ import {
   Code2,
   Copy,
   Check,
-  FileCode2
+  FileCode2,
+  Activity
 } from 'lucide-react';
+import MetaGrowthSettingsTab from '@/components/admin/MetaGrowthSettingsTab';
 
 export default function AdminSettingsPage() {
-  const [activeTab, setActiveTab] = useState<'seo' | 'company' | 'r2' | 'ai' | 'smtp' | 'social' | 'turnstile' | 'security' | 'verification'>('seo');
+  const [activeTab, setActiveTab] = useState<'seo' | 'company' | 'r2' | 'ai' | 'smtp' | 'social' | 'turnstile' | 'security' | 'verification' | 'meta'>('seo');
   const [settings, setSettings] = useState<any>({});
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -237,6 +239,7 @@ export default function AdminSettingsPage() {
     { id: 'company', name: 'Company & Contact', icon: Building },
     { id: 'r2', name: 'Cloudflare R2 Storage', icon: HardDrive },
     { id: 'ai', name: 'AI Engine Integration', icon: Sparkles },
+    { id: 'meta', name: 'Meta Pixel / CAPI & Webhook', icon: Activity },
     { id: 'smtp', name: 'SMTP Mailer Config', icon: Mail },
     { id: 'turnstile', name: 'Cloudflare Turnstile', icon: ShieldCheck },
     { id: 'social', name: 'Social Matrix', icon: Share2 },
@@ -1211,6 +1214,12 @@ export default function AdminSettingsPage() {
                 </button>
               </div>
             </div>
+          </div>
+        )}
+
+        {activeTab === 'meta' && (
+          <div className="p-6 bg-surface border border-rule rounded">
+            <MetaGrowthSettingsTab settings={settings} onChange={handleChange} />
           </div>
         )}
 
