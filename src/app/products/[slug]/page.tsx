@@ -16,6 +16,7 @@ import {
 } from 'lucide-react';
 import ProductDetailClient from '@/components/ProductDetailClient';
 import LazyImage from '@/components/ui/LazyImage';
+import { ProductDetailGallery } from '@/components/ui/ProductImageTrigger';
 import { Metadata } from 'next';
 
 export const revalidate = 60;
@@ -138,25 +139,14 @@ export default async function ProductDetailPage({
       {/* Main Datasheet Hero Card */}
       <div className="bg-surface border border-rule rounded overflow-hidden">
         <div className="grid grid-cols-1 lg:grid-cols-12">
-          {/* Left 6 Cols: Clean Studio Gallery */}
-          <div className="lg:col-span-6 bg-stonebg border-b lg:border-b-0 lg:border-r border-rule flex flex-col">
-            <div className="relative aspect-square w-full flex items-center justify-center p-6">
-              <LazyImage
-                src={product.coverImage || images[0] || '/images/products/glass-wool-blanket.svg'}
-                alt={product.name}
-                fill
-                priority={true}
-                sizes="(max-width: 1024px) 100vw, 50vw"
-                className="object-contain p-6"
-              />
-            </div>
-            <div className="px-5 py-3 bg-surface border-t border-rule flex items-center justify-between font-mono text-[11px]">
-              <span className="text-graphite uppercase">DIRECT FACTORY SPECIFICATION</span>
-              {product.sku && (
-                <span className="font-bold text-ink">SKU: {product.sku}</span>
-              )}
-            </div>
-          </div>
+          {/* Left 6 Cols: Clean Studio Gallery with Zoom Lightbox */}
+          <ProductDetailGallery
+            images={Array.from(
+              new Set([product.coverImage, ...images].filter((v): v is string => Boolean(v && v.trim())))
+            )}
+            productName={product.name}
+            sku={product.sku}
+          />
 
           {/* Right 6 Cols: Technical Metadata & Conversion Actions */}
           <div className="lg:col-span-6 p-7 sm:p-9 space-y-6 flex flex-col justify-between">

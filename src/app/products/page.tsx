@@ -1,6 +1,6 @@
 import React from 'react';
 import Link from 'next/link';
-import LazyImage from '@/components/ui/LazyImage';
+import { ProductCardImage } from '@/components/ui/ProductImageTrigger';
 import { withDbRetry } from '@/lib/prisma';
 import { getAllSettings } from '@/lib/settings';
 import { generateBreadcrumbSchema } from '@/lib/geo-schema';
@@ -184,18 +184,17 @@ export default async function ProductsPage({
                   className="bg-surface border border-rule hover:border-ink/40 rounded overflow-hidden flex flex-col justify-between transition group"
                 >
                   <div>
-                    <Link
+                    <ProductCardImage
                       href={`/products/${product.slug}`}
-                      className="relative aspect-[4/3] w-full bg-stonebg border-b border-rule flex items-center justify-center overflow-hidden block"
-                    >
-                      <LazyImage
-                        src={product.coverImage || '/images/products/glass-wool-blanket.svg'}
-                        alt={product.name}
-                        fill
-                        sizes="(max-width: 768px) 100vw, (max-width: 1200px) 50vw, 33vw"
-                        className="object-contain p-4 group-hover:scale-[1.03] transition-transform duration-300"
-                      />
-                    </Link>
+                      src={product.coverImage || '/images/products/glass-wool-blanket.svg'}
+                      alt={product.name}
+                      title={product.name}
+                      subtitle={
+                        product.sku
+                          ? `${product.category?.name || 'Insulation'} · SKU: ${product.sku}`
+                          : product.category?.name || 'Insulation'
+                      }
+                    />
 
                     <div className="p-6 space-y-3">
                       <div className="flex items-center justify-between gap-2">

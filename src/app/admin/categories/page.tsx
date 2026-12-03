@@ -12,9 +12,13 @@ import {
   X,
   Sparkles,
   CheckCircle2,
-  FolderOpen
+  FolderOpen,
+  Image as ImageIcon,
+  ZoomIn
 } from 'lucide-react';
 import { useAdminI18n } from '@/lib/admin-i18n';
+import MediaPickerModal from '@/components/admin/MediaPickerModal';
+import ImageLightbox, { LightboxImageItem } from '@/components/ui/ImageLightbox';
 
 export default function AdminCategoriesPage() {
   const { lang, t } = useAdminI18n();
@@ -23,6 +27,8 @@ export default function AdminCategoriesPage() {
   const [showModal, setShowModal] = useState(false);
   const [editingCat, setEditingCat] = useState<any | null>(null);
   const [saving, setSaving] = useState(false);
+  const [mediaPickerOpen, setMediaPickerOpen] = useState(false);
+  const [previewItem, setPreviewItem] = useState<LightboxImageItem | null>(null);
 
   const [formData, setFormData] = useState({
     name: '',
@@ -183,15 +189,30 @@ export default function AdminCategoriesPage() {
                 categories.map((cat) => (
                   <tr key={cat.id} className="hover:bg-slate-900/50 transition">
                     <td className="py-3.5 px-4">
-                      <div className="relative w-12 h-12 rounded-lg overflow-hidden bg-slate-950 border border-slate-800 flex-shrink-0">
-                        {cat.image ? (
+                      {cat.image ? (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setPreviewItem({
+                              src: cat.image,
+                              alt: cat.name,
+                              title: cat.name,
+                              subtitle: `/categories/${cat.slug}`,
+                            })
+                          }
+                          title={lang === 'zh' ? '点击放大预览封面图' : 'Click to zoom preview'}
+                          className="group relative w-12 h-12 rounded-lg overflow-hidden bg-slate-950 border border-slate-800 hover:border-brand-accent flex-shrink-0 block cursor-zoom-in transition"
+                        >
                           <Image src={cat.image} alt={cat.name} fill className="object-cover" />
-                        ) : (
-                          <div className="w-full h-full flex items-center justify-center text-slate-600">
-                            <Layers className="w-5 h-5" />
-                          </div>
-                        )}
-                      </div>
+                          <span className="absolute inset-0 bg-black/45 opacity-0 group-hover:opacity-100 transition flex items-center justify-center">
+                            <ZoomIn className="w-4 h-4 keep-white text-white" />
+                          </span>
+                        </button>
+                      ) : (
+                        <div className="relative w-12 h-12 rounded-lg overflow-hidden bg-slate-950 border border-slate-800 flex-shrink-0 flex items-center justify-center text-slate-600">
+                          <Layers className="w-5 h-5" />
+                        </div>
+                      )}
                     </td>
                     <td className="py-3.5 px-4 font-bold text-white">
                       <span>{cat.name}</span>
@@ -295,17 +316,68 @@ export default function AdminCategoriesPage() {
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                <div className="sm:col-span-2">
-                  <label className="block text-slate-300 font-semibold mb-1">
-                    {lang === 'zh' ? '分类封面图 URL' : 'Category Image URL'}
-                  </label>
-                  <input
-                    type="text"
-                    value={formData.image}
-                    onChange={(e) => setFormData({ ...formData, image: e.target.value })}
-                    placeholder="/api/media/view?key=... or https://..."
-                    className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3.5 py-2.5 text-white focus:outline-none focus:border-brand-accent"
-                  />
+                <div className="sm:col-span-2 space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <label className="block text-slate-300 font-semibold">
+                      {lang === 'zh' ? '分类封面图 URL' : 'Category Image URL'}
+                    </label>
+                    <button
+                      type="button"
+                      onClick={() => setMediaPickerOpen(true)}
+                      className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-[11px] font-semibold text-brand-teal transition"
+                    >
+                      <ImageIcon className="w-3.5 h-3.5" />
+                      {lang === 'zh' ? '图库选择' : 'Media Library'}
+                    </button>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <input
+                      type="text"
+                      value={formData.image}
+                      onChange={(e) => setFormData({ ...formData, image: e.target.value })}
+                      placeholder="/api/media/view?key=... or https://..."
+                      className="flex-1 bg-slate-950 border border-slate-700 rounded-xl px-3.5 py-2.5 text-white focus:outline-none focus:border-brand-accent"
+                    />
+                    {formData.image && (
+                      <button
+                        type="button"
+                        onClick={() => setFormData({ ...formData, image: '' })}
+                        title={lang === 'zh' ? '清空封面图' : 'Clear image'}
+                        className="p-2.5 bg-slate-800 hover:bg-slate-700 text-slate-400 hover:text-red-400 border border-slate-700 rounded-xl transition"
+                      >
+                        <X className="w-4 h-4" />
+                      </button>
+                    )}
+                  </div>
+                  {formData.image && (
+                    <div className="flex items-center gap-3 p-2 bg-slate-950/60 border border-slate-800 rounded-xl">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setPreviewItem({
+                            src: formData.image,
+                            alt: formData.name || 'Category Cover',
+                            title: formData.name || (lang === 'zh' ? '分类封面图预览' : 'Category Cover Preview'),
+                          })
+                        }
+                        className="group relative w-14 h-14 rounded-lg overflow-hidden bg-slate-900 border border-slate-700 flex-shrink-0 cursor-zoom-in"
+                      >
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img src={formData.image} alt={formData.name || 'Preview'} className="w-full h-full object-cover" />
+                        <span className="absolute inset-0 bg-black/45 opacity-0 group-hover:opacity-100 transition flex items-center justify-center">
+                          <ZoomIn className="w-4 h-4 keep-white text-white" />
+                        </span>
+                      </button>
+                      <div className="min-w-0 flex-1">
+                        <div className="text-[11px] font-semibold text-white">
+                          {lang === 'zh' ? '已选择封面图（点击缩略图可放大预览）' : 'Cover selected (click thumbnail to zoom)'}
+                        </div>
+                        <div className="text-[10px] text-slate-400 font-mono truncate mt-0.5">
+                          {formData.image}
+                        </div>
+                      </div>
+                    </div>
+                  )}
                 </div>
 
                 <div>
@@ -392,6 +464,21 @@ export default function AdminCategoriesPage() {
           </div>
         </div>
       )}
+
+      {/* Cloudflare R2 / Local Media Library Picker */}
+      <MediaPickerModal
+        isOpen={mediaPickerOpen}
+        onClose={() => setMediaPickerOpen(false)}
+        onSelectImage={(url) => setFormData((prev) => ({ ...prev, image: url }))}
+        title={lang === 'zh' ? '选择分类封面图' : 'Select Category Cover Image'}
+      />
+
+      {/* Category Cover Image Zoom Lightbox */}
+      <ImageLightbox
+        items={previewItem ? [previewItem] : []}
+        currentIndex={previewItem ? 0 : null}
+        onClose={() => setPreviewItem(null)}
+      />
     </div>
   );
 }

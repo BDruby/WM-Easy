@@ -20,9 +20,11 @@ import {
   Star,
   CheckSquare,
   Square,
-  X
+  X,
+  ZoomIn
 } from 'lucide-react';
 import { useAdminI18n } from '@/lib/admin-i18n';
+import ImageLightbox, { LightboxImageItem } from '@/components/ui/ImageLightbox';
 
 export default function AdminProductsPage() {
   const { lang, t } = useAdminI18n();
@@ -36,6 +38,22 @@ export default function AdminProductsPage() {
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [batchActionLoading, setBatchActionLoading] = useState(false);
   const [batchTargetCategory, setBatchTargetCategory] = useState('');
+
+  // Image Lightbox State
+  const [previewIndex, setPreviewIndex] = useState<number | null>(null);
+
+  const previewableProducts = products.filter((p) => Boolean(p.coverImage));
+  const previewItems: LightboxImageItem[] = previewableProducts.map((p) => ({
+    src: p.coverImage,
+    alt: p.name,
+    title: p.name,
+    subtitle: `SKU: ${p.sku || 'N/A'} · ${p.category?.name || 'Uncategorized'}`,
+  }));
+
+  const handleOpenImagePreview = (productId: string) => {
+    const idx = previewableProducts.findIndex((p) => p.id === productId);
+    if (idx !== -1) setPreviewIndex(idx);
+  };
 
   const fetchCategories = async () => {
     try {
@@ -338,15 +356,23 @@ export default function AdminProductsPage() {
                         </button>
                       </td>
                       <td className="py-3.5 px-4">
-                        <div className="relative w-12 h-12 rounded-lg overflow-hidden bg-slate-950 border border-slate-800 flex-shrink-0">
-                          {prod.coverImage ? (
+                        {prod.coverImage ? (
+                          <button
+                            type="button"
+                            onClick={() => handleOpenImagePreview(prod.id)}
+                            title={lang === 'zh' ? '点击放大预览产品图' : 'Click to zoom preview'}
+                            className="group relative w-12 h-12 rounded-lg overflow-hidden bg-slate-950 border border-slate-800 hover:border-brand-accent flex-shrink-0 block cursor-zoom-in transition"
+                          >
                             <Image src={prod.coverImage} alt={prod.name} fill className="object-cover" />
-                          ) : (
-                            <div className="w-full h-full flex items-center justify-center text-slate-600">
-                              <Package className="w-5 h-5" />
-                            </div>
-                          )}
-                        </div>
+                            <span className="absolute inset-0 bg-black/45 opacity-0 group-hover:opacity-100 transition flex items-center justify-center">
+                              <ZoomIn className="w-4 h-4 keep-white text-white" />
+                            </span>
+                          </button>
+                        ) : (
+                          <div className="relative w-12 h-12 rounded-lg overflow-hidden bg-slate-950 border border-slate-800 flex-shrink-0 flex items-center justify-center text-slate-600">
+                            <Package className="w-5 h-5" />
+                          </div>
+                        )}
                       </td>
                       <td className="py-3.5 px-4">
                         <span className="font-bold text-white block">{prod.name}</span>
@@ -408,6 +434,13 @@ export default function AdminProductsPage() {
           </table>
         </div>
       </div>
+
+      <ImageLightbox
+        items={previewItems}
+        currentIndex={previewIndex}
+        onClose={() => setPreviewIndex(null)}
+        onNavigate={(idx) => setPreviewIndex(idx)}
+      />
     </div>
   );
 }

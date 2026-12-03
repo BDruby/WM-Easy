@@ -1,6 +1,6 @@
 import React from 'react';
 import { notFound } from 'next/navigation';
-import LazyImage from '@/components/ui/LazyImage';
+import { ProductCardImage } from '@/components/ui/ProductImageTrigger';
 import Link from 'next/link';
 import prisma from '@/lib/prisma';
 import { getAllSettings } from '@/lib/settings';
@@ -101,18 +101,13 @@ export default async function CategoryPage({ params }: { params: { slug: string 
                 className="bg-surface border border-rule hover:border-ink/40 rounded overflow-hidden flex flex-col justify-between transition group"
               >
                 <div>
-                  <Link
+                  <ProductCardImage
                     href={`/products/${product.slug}`}
-                    className="relative aspect-[4/3] w-full bg-stonebg border-b border-rule flex items-center justify-center overflow-hidden block"
-                  >
-                    <LazyImage
-                      src={product.coverImage || '/images/products/glass-wool-blanket.svg'}
-                      alt={product.name}
-                      fill
-                      sizes="(max-width: 768px) 100vw, (max-width: 1200px) 50vw, 33vw"
-                      className="object-contain p-4 group-hover:scale-[1.03] transition-transform duration-300"
-                    />
-                  </Link>
+                    src={product.coverImage || '/images/products/glass-wool-blanket.svg'}
+                    alt={product.name}
+                    title={product.name}
+                    subtitle={product.sku ? `${category.name} · SKU: ${product.sku}` : category.name}
+                  />
 
                   <div className="p-6 space-y-3">
                     {product.sku && (
