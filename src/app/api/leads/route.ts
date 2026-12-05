@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getAdminSession } from '@/lib/auth';
 import prisma from '@/lib/prisma';
+import { normalizeDomain } from '@/lib/lead-ai';
 
 export async function GET(req: NextRequest) {
   const session = getAdminSession(req);
@@ -13,6 +14,8 @@ export async function GET(req: NextRequest) {
   const industry = searchParams.get('industry') || '';
   const status = searchParams.get('status') || '';
   const source = searchParams.get('source') || '';
+  const icpTier = (searchParams.get('icpTier') || '').toUpperCase();
+  const sortBy = searchParams.get('sortBy') || 'createdAt';
   const hasEmail = searchParams.get('hasEmail');
   const q = searchParams.get('q') || '';
   const page = Math.max(1, parseInt(searchParams.get('page') || '1', 10));
@@ -28,6 +31,9 @@ export async function GET(req: NextRequest) {
   }
   if (status) {
     where.status = status;
+  }
+  if (icpTier === 'HIGH' || icpTier === 'MEDIUM' || icpTier === 'LOW') {
+    where.icpTier = icpTier;
   }
   if (source === 'FACEBOOK_ALL') {
     where.source = {
@@ -47,16 +53,22 @@ export async function GET(req: NextRequest) {
       { email: { contains: q, mode: 'insensitive' } },
       { phone: { contains: q, mode: 'insensitive' } },
       { website: { contains: q, mode: 'insensitive' } },
+      { domain: { contains: q, mode: 'insensitive' } },
       { address: { contains: q, mode: 'insensitive' } },
       { socialLinks: { contains: q, mode: 'insensitive' } },
     ];
   }
 
+  const orderBy: any =
+    sortBy === 'icpScore'
+      ? [{ icpScore: { sort: 'desc', nulls: 'last' } }, { createdAt: 'desc' }]
+      : { createdAt: 'desc' };
+
   try {
-    const [leads, total, stats, sourceStats] = await Promise.all([
+    const [leads, total, stats, sourceStats, tierStats] = await Promise.all([
       prisma.marketingLead.findMany({
         where,
-        orderBy: { createdAt: 'desc' },
+        orderBy,
         skip: (page - 1) * limit,
         take: limit,
       }),
@@ -67,6 +79,10 @@ export async function GET(req: NextRequest) {
       }),
       prisma.marketingLead.groupBy({
         by: ['source'],
+        _count: { id: true },
+      }),
+      prisma.marketingLead.groupBy({
+        by: ['icpTier'],
         _count: { id: true },
       }),
     ]);
@@ -92,6 +108,10 @@ export async function GET(req: NextRequest) {
         }, {}),
         bySource: sourceStats.reduce((acc: any, curr) => {
           acc[curr.source] = curr._count.id;
+          return acc;
+        }, {}),
+        byTier: tierStats.reduce((acc: any, curr) => {
+          if (curr.icpTier) acc[curr.icpTier] = curr._count.id;
           return acc;
         }, {}),
       },
@@ -124,6 +144,7 @@ export async function POST(req: NextRequest) {
         address,
         phone,
         website,
+        domain: normalizeDomain(website),
         email: email || null,
         notes,
         source: 'MANUAL',

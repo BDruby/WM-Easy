@@ -6,12 +6,20 @@ import { SlidersHorizontal, ArrowRight } from 'lucide-react';
 
 const APPLICATIONS = [
   {
-    label: 'Building Walls, Roofs & Curtain Walls',
+    label: 'Building Walls, Roofs & HVAC Glass Wool',
     slug: 'glass-wool-insulation',
   },
   {
     label: 'HVAC Ducts & Chilled-Water Piping',
     slug: 'rubber-foam-insulation',
+  },
+  {
+    label: 'Curtain Wall & Roof Fireproof Rock Wool',
+    slug: 'rock-wool-insulation',
+  },
+  {
+    label: 'Underfloor Heating & Cold Storage XPS',
+    slug: 'xps-insulation-board',
   },
   {
     label: 'Architectural Acoustic Soundproofing',
@@ -24,8 +32,10 @@ const APPLICATIONS = [
 ];
 
 const STANDARDS = [
-  { label: 'EN 13501-1 Euroclass A1 (Non-Combustible)', slug: 'glass-wool-insulation' },
-  { label: 'BS 476 Class 0 / µ ≥ 10,000 Anti-Condensation', slug: 'rubber-foam-insulation' },
+  { label: 'EN 13501-1 Euroclass A1 (Glass Wool)', slug: 'glass-wool-insulation' },
+  { label: 'BS 476 Class 0 / µ ≥ 10,000 (Rubber Foam)', slug: 'rubber-foam-insulation' },
+  { label: '1200°C Non-Combustible Basalt (Rock Wool)', slug: 'rock-wool-insulation' },
+  { label: 'Class B1 / 250–500 kPa Compressive (XPS)', slug: 'xps-insulation-board' },
   { label: 'Acoustic Rating NRC 0.90 – 1.00 (ASTM C423)', slug: 'acoustic-soundproofing-panels' },
   { label: 'High-Temperature Continuous Up to 1000°C', slug: 'removable-insulation-jackets' },
 ];

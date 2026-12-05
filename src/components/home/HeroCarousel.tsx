@@ -38,8 +38,7 @@ export default function HeroCarousel({ banners }: HeroCarouselProps) {
       'Engineered Euroclass A1 glass wool, BS 476 Class 0 closed-cell elastomeric rubber foam, high-NRC acoustic panels, and 3D-tailored removable valve jackets for global commercial and industrial projects.',
     link: '/products',
     buttonText: 'Explore Material Systems',
-    imageUrl:
-      '/api/media/view?key=uploads%2F2026%2F08%2F1787042349292-armortherm-high-tech-manufacturing-facility.jpg',
+    imageUrl: '/images/banners/glass-wool-hero.webp',
   };
 
   const slideList = banners && banners.length > 0 ? banners : [defaultBanner];

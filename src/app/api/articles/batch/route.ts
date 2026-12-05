@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getAdminSession } from '@/lib/auth';
 import { withDbRetry } from '@/lib/prisma';
+import { notifyIndexNow } from '@/lib/seo-indexing';
 
 export async function POST(req: NextRequest) {
   const session = getAdminSession(req);
@@ -24,6 +25,20 @@ export async function POST(req: NextRequest) {
             data: { isPublished: true, publishedAt: new Date() },
           })
         );
+        withDbRetry((db) =>
+          db.article.findMany({
+            where: { id: { in: ids } },
+            select: { slug: true },
+          })
+        )
+          .then((arts) =>
+            notifyIndexNow([
+              ...arts.map((a) => `/news/${a.slug}`),
+              '/news',
+              '/sitemap.xml',
+            ])
+          )
+          .catch(() => {});
         break;
 
       case 'draft':

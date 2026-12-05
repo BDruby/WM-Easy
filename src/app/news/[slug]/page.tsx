@@ -1,7 +1,7 @@
 import React from 'react';
 import { notFound } from 'next/navigation';
 import Link from 'next/link';
-import prisma from '@/lib/prisma';
+import prisma, { withDbRetry } from '@/lib/prisma';
 import { getAllSettings } from '@/lib/settings';
 import { generateArticleSchema, generateFaqSchema, generateBreadcrumbSchema } from '@/lib/geo-schema';
 import { marked } from 'marked';
@@ -11,23 +11,48 @@ import { Metadata } from 'next';
 export const revalidate = 60;
 
 export async function generateMetadata({ params }: { params: { slug: string } }): Promise<Metadata> {
-  const article = await prisma.article.findUnique({
-    where: { slug: params.slug },
-  });
+  const [settings, article] = await Promise.all([
+    getAllSettings(),
+    withDbRetry((db) =>
+      db.article.findUnique({
+        where: { slug: params.slug },
+      })
+    ).catch(() => null),
+  ]);
 
   if (!article) return { title: 'Article Not Found' };
 
+  const baseUrl = settings.canonicalBaseUrl.replace(/\/+$/, '');
+  const rawTitle = (article.metaTitle || article.title).replace(/\s*\|\s*ArmorTherm.*$/i, '').trim();
+  const fullTitle = `${rawTitle} | ${settings.companyName}`;
+  const description = article.metaDescription || article.summary || article.title;
+  const rawImg = article.coverImage || '/images/news-default.webp';
+  const absImg = rawImg.startsWith('http')
+    ? rawImg
+    : `${baseUrl}${rawImg.startsWith('/') ? '' : '/'}${rawImg}`;
+
   return {
-    title: article.metaTitle || `${article.title} | ArmorTherm`,
-    description: article.metaDescription || article.summary || article.title,
+    title: rawTitle,
+    description,
     keywords: article.metaKeywords ? article.metaKeywords.split(',').map((k) => k.trim()) : [],
+    alternates: {
+      canonical: `/news/${article.slug}`,
+    },
     openGraph: {
-      title: article.metaTitle || article.title,
-      description: article.metaDescription || article.summary || '',
-      images: article.coverImage ? [article.coverImage] : [],
+      title: fullTitle,
+      description,
+      url: `${baseUrl}/news/${article.slug}`,
+      siteName: settings.companyName,
+      images: [absImg],
       type: 'article',
       publishedTime: article.publishedAt.toISOString(),
       authors: [article.author],
+    },
+    twitter: {
+      card: 'summary_large_image',
+      title: fullTitle,
+      description,
+      images: [absImg],
     },
   };
 }

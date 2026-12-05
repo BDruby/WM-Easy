@@ -80,13 +80,25 @@ export default function Navbar() {
           name: 'Glass Wool Insulation',
           spec: 'EN 13501-1 CLASS A1',
           href: '/categories/glass-wool-insulation',
-          desc: 'High-density boards, blankets & duct wraps for commercial walls & roofs',
+          desc: 'High-density boards, blankets & pipe shells for commercial walls & roofs',
         },
         {
           name: 'Closed-Cell Rubber Foam',
           spec: 'BS 476 CLASS 0 · µ ≥ 10,000',
           href: '/categories/rubber-foam-insulation',
-          desc: 'Elastomeric sheets & pre-slit pipe tubes for HVAC condensation control',
+          desc: 'Elastomeric sheets, cryogenic tubes & foil rolls for HVAC condensation control',
+        },
+        {
+          name: 'Basalt Rock Wool Insulation',
+          spec: '1200°C FIRESTOP · A1',
+          href: '/categories/rock-wool-insulation',
+          desc: 'Hydrophobic curtain wall fireproof slabs & high-strength roof boards',
+        },
+        {
+          name: 'XPS Insulation Boards',
+          spec: 'CLASS B1 · 250–500 kPa',
+          href: '/categories/xps-insulation-board',
+          desc: 'Double-slotted underfloor heating panels & high-load cold storage sheets',
         },
         {
           name: 'Acoustic Soundproofing Panels',
@@ -335,6 +347,12 @@ export default function Navbar() {
                   </Link>
                   <Link href="/categories/rubber-foam-insulation" className="block py-1.5 text-xs text-graphite hover:text-terracotta">
                     Closed-Cell Rubber Foam (Class 0)
+                  </Link>
+                  <Link href="/categories/rock-wool-insulation" className="block py-1.5 text-xs text-graphite hover:text-terracotta">
+                    Basalt Rock Wool (1200°C Firestop)
+                  </Link>
+                  <Link href="/categories/xps-insulation-board" className="block py-1.5 text-xs text-graphite hover:text-terracotta">
+                    XPS Insulation Boards (Class B1)
                   </Link>
                   <Link href="/categories/acoustic-soundproofing-panels" className="block py-1.5 text-xs text-graphite hover:text-terracotta">
                     Acoustic Soundproofing Panels (NRC 0.95)

@@ -4,7 +4,7 @@ import Navbar from '@/components/layout/Navbar';
 import Footer from '@/components/layout/Footer';
 import MetaPixelTracker from '@/components/analytics/MetaPixelTracker';
 import { getAllSettings } from '@/lib/settings';
-import { generateOrganizationSchema } from '@/lib/geo-schema';
+import { generateOrganizationSchema, generateWebSiteSchema } from '@/lib/geo-schema';
 import Script from 'next/script';
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -19,22 +19,9 @@ export async function generateMetadata(): Promise<Metadata> {
     description: settings.siteDescription,
     keywords: settings.siteKeywords.split(',').map((k) => k.trim()),
     metadataBase: new URL(baseUrl),
-    alternates: {
-      canonical: '/',
-      languages: {
-        'en-US': '/?lang=en',
-        'es-ES': '/?lang=es',
-        'de-DE': '/?lang=de',
-        'fr-FR': '/?lang=fr',
-        'ar-SA': '/?lang=ar',
-        'ru-RU': '/?lang=ru',
-        'zh-CN': '/?lang=zh',
-      },
-    },
     openGraph: {
       title: settings.siteTitle,
       description: settings.siteDescription,
-      url: baseUrl,
       siteName: settings.companyName,
       images: [
         {
@@ -84,6 +71,7 @@ export default async function RootLayout({
 }) {
   const settings = await getAllSettings();
   const orgSchema = generateOrganizationSchema(settings);
+  const webSiteSchema = generateWebSiteSchema(settings);
 
   return (
     <html lang="en" className="scroll-smooth">
@@ -96,10 +84,14 @@ export default async function RootLayout({
           rel="stylesheet"
         />
 
-        {/* Schema.org Organization JSON-LD for Google & GEO */}
+        {/* Schema.org Organization & WebSite JSON-LD for Google & GEO */}
         <script
           type="application/ld+json"
           dangerouslySetInnerHTML={{ __html: JSON.stringify(orgSchema) }}
+        />
+        <script
+          type="application/ld+json"
+          dangerouslySetInnerHTML={{ __html: JSON.stringify(webSiteSchema) }}
         />
 
         {/* LLM discovery link in HTML head */}
@@ -140,6 +132,25 @@ export default async function RootLayout({
         />
 
         <MetaPixelTracker pixelId={settings.metaPixelId} />
+
+        {/* Google Analytics 4 (GA4) when configured in Admin Settings */}
+        {/^G-[A-Z0-9]+$/i.test((settings.googleAnalyticsId || '').trim()) && (
+          <>
+            <Script
+              id="ga4-gtag-src"
+              strategy="afterInteractive"
+              src={`https://www.googletagmanager.com/gtag/js?id=${settings.googleAnalyticsId.trim()}`}
+            />
+            <Script id="ga4-gtag-init" strategy="afterInteractive">
+              {`
+                window.dataLayer = window.dataLayer || [];
+                function gtag(){dataLayer.push(arguments);}
+                gtag('js', new Date());
+                gtag('config', '${settings.googleAnalyticsId.trim()}');
+              `}
+            </Script>
+          </>
+        )}
 
         <Navbar />
         <main className="flex-grow">{children}</main>

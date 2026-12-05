@@ -67,6 +67,7 @@ export interface SiteSettings {
   yandexVerification: string;
   pinterestVerification: string;
   facebookDomainVerification: string;
+  indexNowKey: string;
   customHeadHtml: string;
   customBodyHtml: string;
 
@@ -92,7 +93,7 @@ export const defaultSettings: SiteSettings = {
   siteTitle: 'ArmorTherm | All-Season Thermal Insulation: Rubber Foam, Glass Wool, Rock Wool & XPS Boards',
   siteKeywords: 'rubber foam insulation, elastomeric foam sheet, centrifugal glass wool blanket, basalt rock wool board, XPS insulation board, HVAC duct acoustic insulation, thermal pipe insulation, fireproof insulation manufacturer, factory direct quote, energy saving 45%',
   siteDescription: 'ArmorTherm is an ISO9001 & CE certified global manufacturer of high-performance thermal insulation—featuring Class 0 elastomeric rubber foam, Class A1 non-combustible glass wool blankets, basalt rock wool boards, and high-density XPS sheets. Factory-direct wholesale, cutting HVAC energy loss by up to 45%.',
-  canonicalBaseUrl: process.env.NEXT_PUBLIC_SITE_URL || 'https://www.armortherm.com',
+  canonicalBaseUrl: process.env.NEXT_PUBLIC_SITE_URL || 'https://www.688299.xyz',
   googleSearchConsoleVerification: '',
   googleAnalyticsId: '',
   geoRegion: 'US, EU, Middle East, Asia',
@@ -140,6 +141,7 @@ Format the output in valid JSON matching the requested schema.`,
   yandexVerification: '',
   pinterestVerification: '',
   facebookDomainVerification: '',
+  indexNowKey: process.env.INDEXNOW_KEY || 'armortherm-indexnow-688299',
   customHeadHtml: '',
   customBodyHtml: '',
 

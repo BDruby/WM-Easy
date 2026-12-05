@@ -1,22 +1,28 @@
 import { NextResponse } from 'next/server';
-import prisma from '@/lib/prisma';
+import { withDbRetry } from '@/lib/prisma';
 import { getAllSettings } from '@/lib/settings';
 import { buildLlmsTxt } from '@/lib/geo-schema';
+
+export const dynamic = 'force-dynamic';
 
 export async function GET() {
   try {
     const settings = await getAllSettings();
     const [products, articles] = await Promise.all([
-      prisma.product.findMany({
-        where: { isPublished: true },
-        select: { name: true, slug: true, summary: true },
-        take: 20,
-      }),
-      prisma.article.findMany({
-        where: { isPublished: true },
-        select: { title: true, slug: true, summary: true },
-        take: 20,
-      }),
+      withDbRetry((db) =>
+        db.product.findMany({
+          where: { isPublished: true },
+          select: { name: true, slug: true, summary: true },
+          take: 40,
+        })
+      ),
+      withDbRetry((db) =>
+        db.article.findMany({
+          where: { isPublished: true },
+          select: { title: true, slug: true, summary: true },
+          take: 25,
+        })
+      ),
     ]);
 
     const content = buildLlmsTxt(settings, products, articles);

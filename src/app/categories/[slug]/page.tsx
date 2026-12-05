@@ -2,25 +2,56 @@ import React from 'react';
 import { notFound } from 'next/navigation';
 import { ProductCardImage } from '@/components/ui/ProductImageTrigger';
 import Link from 'next/link';
-import prisma from '@/lib/prisma';
+import prisma, { withDbRetry } from '@/lib/prisma';
 import { getAllSettings } from '@/lib/settings';
-import { generateBreadcrumbSchema } from '@/lib/geo-schema';
+import { generateBreadcrumbSchema, generateItemListSchema } from '@/lib/geo-schema';
 import { ChevronRight, CheckCircle2 } from 'lucide-react';
 import { Metadata } from 'next';
 
 export const revalidate = 60;
 
 export async function generateMetadata({ params }: { params: { slug: string } }): Promise<Metadata> {
-  const category = await prisma.category.findUnique({
-    where: { slug: params.slug },
-  });
+  const [settings, category] = await Promise.all([
+    getAllSettings(),
+    withDbRetry((db) =>
+      db.category.findUnique({
+        where: { slug: params.slug },
+      })
+    ).catch(() => null),
+  ]);
 
   if (!category) return { title: 'Category Not Found' };
 
+  const baseUrl = settings.canonicalBaseUrl.replace(/\/+$/, '');
+  const rawTitle = (category.metaTitle || category.name).replace(/\s*\|\s*ArmorTherm.*$/i, '').trim();
+  const fullTitle = `${rawTitle} | ${settings.companyName}`;
+  const description = category.metaDescription || category.description || category.name;
+  const rawImg = category.image || '/images/og-cover.jpg';
+  const absImg = rawImg.startsWith('http')
+    ? rawImg
+    : `${baseUrl}${rawImg.startsWith('/') ? '' : '/'}${rawImg}`;
+
   return {
-    title: category.metaTitle || `${category.name} | ArmorTherm`,
-    description: category.metaDescription || category.description || category.name,
+    title: rawTitle,
+    description,
     keywords: category.metaKeywords ? category.metaKeywords.split(',').map((k) => k.trim()) : [],
+    alternates: {
+      canonical: `/categories/${category.slug}`,
+    },
+    openGraph: {
+      title: fullTitle,
+      description,
+      url: `${baseUrl}/categories/${category.slug}`,
+      siteName: settings.companyName,
+      type: 'website',
+      images: [absImg],
+    },
+    twitter: {
+      card: 'summary_large_image',
+      title: fullTitle,
+      description,
+      images: [absImg],
+    },
   };
 }
 
@@ -51,11 +82,27 @@ export default async function CategoryPage({ params }: { params: { slug: string 
     baseUrl
   );
 
+  const itemListSchema = generateItemListSchema(
+    category.products.map((p) => ({
+      name: p.name,
+      url: `/products/${p.slug}`,
+      image: p.coverImage,
+      description: p.summary,
+    })),
+    baseUrl,
+    `${category.name} — ArmorTherm Products`,
+    `/categories/${category.slug}`
+  );
+
   return (
     <div className="pb-24 space-y-10">
       <script
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: JSON.stringify(breadcrumbs) }}
+      />
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(itemListSchema) }}
       />
 
       <section className="bg-surface border-b border-rule bg-arch-grid">
@@ -103,7 +150,7 @@ export default async function CategoryPage({ params }: { params: { slug: string 
                 <div>
                   <ProductCardImage
                     href={`/products/${product.slug}`}
-                    src={product.coverImage || '/images/products/glass-wool-blanket.svg'}
+                    src={product.coverImage || '/images/products/glass-wool-blanket.webp'}
                     alt={product.name}
                     title={product.name}
                     subtitle={product.sku ? `${category.name} · SKU: ${product.sku}` : category.name}

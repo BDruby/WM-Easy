@@ -20,10 +20,32 @@ export const revalidate = 60;
 
 export async function generateMetadata(): Promise<Metadata> {
   const settings = await getAllSettings();
+  const baseUrl = settings.canonicalBaseUrl.replace(/\/+$/, '');
+  const title = 'Factory, Testing Lab & Certifications';
+  const fullTitle = `${title} | ${settings.companyName}`;
+  const description =
+    'Inspect ArmorTherm direct manufacturing infrastructure, ISO 9001 certified R&D and combustion testing laboratory, ASTM C518 / EN 13501-1 compliance, and global 40HQ export operations.';
+
   return {
-    title: `Factory, Testing Lab & Certifications | ${settings.companyName}`,
-    description:
-      'Inspect ArmorTherm direct manufacturing infrastructure, ISO 9001 certified R&D and combustion testing laboratory, ASTM C518 / EN 13501-1 compliance, and global 40HQ export operations.',
+    title,
+    description,
+    alternates: {
+      canonical: '/about',
+    },
+    openGraph: {
+      title: fullTitle,
+      description,
+      url: `${baseUrl}/about`,
+      siteName: settings.companyName,
+      type: 'website',
+      images: [`${baseUrl}/images/home/factory-lab-verification.webp`],
+    },
+    twitter: {
+      card: 'summary_large_image',
+      title: fullTitle,
+      description,
+      images: [`${baseUrl}/images/home/factory-lab-verification.webp`],
+    },
   };
 }
 
@@ -65,8 +87,8 @@ export default async function AboutPage() {
         <div className="bg-surface border border-rule rounded overflow-hidden grid grid-cols-1 lg:grid-cols-12">
           <div className="lg:col-span-7 relative min-h-[320px] lg:min-h-[420px] bg-wash">
             <LazyImage
-              src="/api/media/view?key=uploads%2F2026%2F08%2F1787042349292-armortherm-high-tech-manufacturing-facility.jpg"
-              alt="ArmorTherm Automated Manufacturing Facility"
+              src="/images/home/factory-lab-verification.webp"
+              alt="ArmorTherm Automated Manufacturing Facility and Batch Testing Laboratory"
               fill
               sizes="(max-width: 1024px) 100vw, 60vw"
               className="object-cover"

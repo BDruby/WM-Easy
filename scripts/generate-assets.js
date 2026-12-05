@@ -1,77 +1,149 @@
 const fs = require('fs');
 const path = require('path');
+const sharp = require('sharp');
 
-const dirs = [
-  path.join(process.cwd(), 'public', 'images'),
-  path.join(process.cwd(), 'public', 'images', 'products'),
-  path.join(process.cwd(), 'public', 'images', 'banners'),
+const PUBLIC_DIR = path.join(process.cwd(), 'public');
+const IMAGES_DIR = path.join(PUBLIC_DIR, 'images');
+
+const REQUIRED_PRODUCTS = [
+  'glass-wool-blanket.webp',
+  'high-temperature-glass-wool-board.webp',
+  'mlex-ikia-glass-wool-board.webp',
+  'mlex-glass-wool-blanket.webp',
+  'laminating-glass-wool.webp',
+  'class-1-rubber-foam.webp',
+  'class-0-mlex-rubber-foam-sheet.webp',
+  'cryogenic-rubber-foam.webp',
+  'foil-clad-rubber-foam.webp',
+  'self-adhesive-products.webp',
+  'other-products.webp',
+  'non-combustible-class-b1-xps.webp',
+  'double-slotted-extruded-polystyrene-sheet.webp',
+  'glass-wool-pipe.webp',
+  'curtain-wall-fireproof-rock-wool-panel.webp',
+  'custom-valve-flange-insulation-jacket.webp',
+  'silica-aerogel-thermal-insulation-blanket.webp',
+  'refractory-ceramic-fiber-blanket-1260-1430.webp',
 ];
 
-for (const d of dirs) {
-  if (!fs.existsSync(d)) {
-    fs.mkdirSync(d, { recursive: true });
-  }
-}
-
-// 1x1 transparent PNG or clean SVG placeholder generator
-function createSvgImage(title, subtitle, color = '#ff5722') {
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="800" height="600" viewBox="0 0 800 600">
-  <defs>
-    <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#0b132b"/>
-      <stop offset="50%" stop-color="#1c2541"/>
-      <stop offset="100%" stop-color="#0b132b"/>
-    </linearGradient>
-  </defs>
-  <rect width="800" height="600" fill="url(#bg)"/>
-  <rect x="40" y="40" width="720" height="520" rx="20" fill="none" stroke="${color}" stroke-opacity="0.3" stroke-width="2"/>
-  <circle cx="400" cy="240" r="70" fill="${color}" fill-opacity="0.1" stroke="${color}" stroke-width="3"/>
-  <path d="M400 195 L440 230 L425 285 L375 285 L360 230 Z" fill="none" stroke="${color}" stroke-width="4"/>
-  <text x="400" y="380" font-family="-apple-system, BlinkMacSystemFont, Segoe UI, Roboto, sans-serif" font-size="24" font-weight="bold" fill="#ffffff" text-anchor="middle">${title}</text>
-  <text x="400" y="420" font-family="-apple-system, BlinkMacSystemFont, Segoe UI, Roboto, sans-serif" font-size="14" fill="#64ffda" text-anchor="middle">${subtitle}</text>
-  <text x="400" y="460" font-family="-apple-system, BlinkMacSystemFont, Segoe UI, Roboto, sans-serif" font-size="11" fill="#94a3b8" text-anchor="middle">ARMORTHERM™ INDUSTRIAL THERMAL INSULATION</text>
-</svg>`;
-}
-
-const productFiles = [
-  { file: 'glass-wool-blanket.jpg', title: 'Centrifugal Glass Wool Blanket', sub: 'Class A1 Fireproof Thermal Insulation' },
-  { file: 'glass-wool-board.jpg', title: 'High-Density Glass Wool Board', sub: 'Wall & Curtain Wall Acoustic Slab' },
-  { file: 'rubber-foam-sheet.jpg', title: 'Rubber Foam Sheet & Roll', sub: 'Closed-Cell HVAC Anti-Condensation' },
-  { file: 'rubber-foam-tube.jpg', title: 'Rubber Foam Pipe Tube', sub: 'Air Conditioning Copper Pipe Insulation' },
-  { file: 'acoustic-panel.jpg', title: 'Fabric Acoustic Panel', sub: 'Architectural & Studio Soundproofing' },
-  { file: 'removable-jacket-valve.jpg', title: 'Removable Insulation Jacket', sub: 'Custom Valve & Flange Thermal Blanket' },
-  { file: 'glass-wool-banner.jpg', title: 'Glass Wool Products', sub: 'Building Walls & HVAC Solutions' },
-  { file: 'rubber-foam-banner.jpg', title: 'Rubber Foam Products', sub: 'Air Conditioning & Piping Systems' },
-  { file: 'acoustic-banner.jpg', title: 'Acoustic Soundproofing', sub: 'High NRC Architectural Panels' },
-  { file: 'jacket-banner.jpg', title: 'Removable Jackets', sub: 'Tailored Industrial Thermal Covers' },
+const REQUIRED_ASSETS = [
+  'home/factory-lab-verification.webp',
+  'banners/glass-wool-hero.webp',
+  'banners/rubber-foam-hero.webp',
+  'banners/acoustic-hero.webp',
+  'product-default.webp',
+  'news-default.webp',
+  'og-cover.jpg',
 ];
 
-for (const p of productFiles) {
-  const targetPath = path.join(process.cwd(), 'public', 'images', 'products', p.file);
-  if (!fs.existsSync(targetPath)) {
-    fs.writeFileSync(targetPath, createSvgImage(p.title, p.sub));
-    console.log(`Generated ${targetPath}`);
+function walkFiles(dir) {
+  if (!fs.existsSync(dir)) return [];
+  const results = [];
+  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+    const full = path.join(dir, entry.name);
+    if (entry.isDirectory()) {
+      results.push(...walkFiles(full));
+    } else if (/\.(webp|jpe?g|png)$/i.test(entry.name)) {
+      results.push(full);
+    }
   }
+  return results;
 }
 
-const bannerFiles = [
-  { file: 'glass-wool-hero.jpg', title: 'Glass Wool & Rubber Foam Systems', sub: 'ISO9001 & CE Certified Direct Manufacturer' },
-  { file: 'rubber-foam-hero.jpg', title: 'Closed-Cell Rubber Foam Series', sub: 'Class 0 Flame Retardant & Anti-Condensation' },
-  { file: 'acoustic-hero.jpg', title: 'Acoustic Soundproofing Panels', sub: 'NRC 0.95+ High Performance Noise Reduction' },
-];
+function isSvgTextBuffer(buf) {
+  const head = buf.slice(0, 256).toString('utf8').trimStart().toLowerCase();
+  return head.startsWith('<svg') || head.startsWith('<?xml');
+}
 
-for (const b of bannerFiles) {
-  const targetPath = path.join(process.cwd(), 'public', 'images', 'banners', b.file);
-  if (!fs.existsSync(targetPath)) {
-    fs.writeFileSync(targetPath, createSvgImage(b.title, b.sub, '#64ffda'));
-    console.log(`Generated ${targetPath}`);
+async function verifyAndOptimizeAssets() {
+  const shouldOptimize = process.argv.includes('--optimize');
+  const files = walkFiles(IMAGES_DIR);
+  const logoPath = path.join(PUBLIC_DIR, 'logo.png');
+  if (fs.existsSync(logoPath)) {
+    files.push(logoPath);
   }
+
+  let errors = 0;
+  let optimizedCount = 0;
+
+  for (const filePath of files) {
+    const rel = path.relative(PUBLIC_DIR, filePath);
+    const buf = fs.readFileSync(filePath);
+    if (isSvgTextBuffer(buf)) {
+      console.error(`FAIL [SVG-IN-RASTER]: ${rel} contains SVG/XML markup!`);
+      errors++;
+      continue;
+    }
+
+    try {
+      const meta = await sharp(buf).metadata();
+      const expectedExt = path.extname(filePath).toLowerCase();
+      if (
+        (expectedExt === '.webp' && meta.format !== 'webp') ||
+        ((expectedExt === '.jpg' || expectedExt === '.jpeg') && meta.format !== 'jpeg') ||
+        (expectedExt === '.png' && meta.format !== 'png')
+      ) {
+        console.error(`FAIL [FORMAT-MISMATCH]: ${rel} is ${meta.format} (expected ${expectedExt})`);
+        errors++;
+        continue;
+      }
+
+      if (shouldOptimize) {
+        let pipeline = sharp(buf).rotate();
+        if (expectedExt === '.webp') {
+          pipeline = pipeline.webp({ quality: 84, effort: 4 });
+        } else if (expectedExt === '.jpg' || expectedExt === '.jpeg') {
+          pipeline = pipeline.jpeg({ quality: 86, mozjpeg: true });
+        } else if (expectedExt === '.png') {
+          pipeline = pipeline.png({ compressionLevel: 9 });
+        }
+        const out = await pipeline.toBuffer();
+        if (out.length < buf.length || meta.exif) {
+          fs.writeFileSync(filePath, out);
+          optimizedCount++;
+        }
+      }
+
+      console.log(`OK ${rel} (${meta.format}, ${meta.width}x${meta.height}, ${Math.round(buf.length / 1024)} KB)`);
+    } catch (err) {
+      console.error(`FAIL [CORRUPT]: ${rel} -> ${err.message}`);
+      errors++;
+    }
+  }
+
+  for (const p of REQUIRED_PRODUCTS) {
+    const full = path.join(IMAGES_DIR, 'products', p);
+    if (!fs.existsSync(full)) {
+      console.error(`MISSING REQUIRED PRODUCT IMAGE: public/images/products/${p}`);
+      errors++;
+    }
+  }
+
+  for (const a of REQUIRED_ASSETS) {
+    const full = path.join(IMAGES_DIR, a);
+    if (!fs.existsSync(full)) {
+      console.error(`MISSING REQUIRED ASSET: public/images/${a}`);
+      errors++;
+    }
+  }
+
+  if (!fs.existsSync(logoPath)) {
+    console.error('MISSING REQUIRED ASSET: public/logo.png');
+    errors++;
+  }
+
+  if (shouldOptimize) {
+    console.log(`Optimized/stripped EXIF on ${optimizedCount} files.`);
+  }
+
+  if (errors > 0) {
+    console.error(`Asset verification failed with ${errors} error(s).`);
+    process.exit(1);
+  }
+  console.log(`All ${files.length} raster assets verified clean!`);
 }
 
-const ogCover = path.join(process.cwd(), 'public', 'images', 'og-cover.jpg');
-if (!fs.existsSync(ogCover)) {
-  fs.writeFileSync(ogCover, createSvgImage('ArmorTherm Thermal Insulation', 'Global Direct Export & Custom Manufacturing', '#ff5722'));
-  console.log(`Generated ${ogCover}`);
-}
-
-console.log('All static placeholder assets ready!');
+verifyAndOptimizeAssets().catch((err) => {
+  console.error(err);
+  process.exit(1);
+});

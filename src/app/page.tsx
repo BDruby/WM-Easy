@@ -1,4 +1,5 @@
 import React from 'react';
+import type { Metadata } from 'next';
 import Link from 'next/link';
 import { withDbRetry } from '@/lib/prisma';
 import { getAllSettings } from '@/lib/settings';
@@ -8,6 +9,8 @@ import {
   Wind,
   Volume2,
   Flame,
+  Layers,
+  Snowflake,
   ArrowRight,
   ArrowUpRight,
   CheckCircle2,
@@ -28,6 +31,42 @@ import QuickInquirySection from '@/components/QuickInquirySection';
 import LazyImage from '@/components/ui/LazyImage';
 
 export const revalidate = 60;
+
+export async function generateMetadata(): Promise<Metadata> {
+  const settings = await getAllSettings();
+  const baseUrl = settings.canonicalBaseUrl.replace(/\/+$/, '');
+
+  return {
+    title: settings.siteTitle,
+    description: settings.siteDescription,
+    keywords: settings.siteKeywords.split(',').map((k) => k.trim()),
+    alternates: {
+      canonical: '/',
+    },
+    openGraph: {
+      title: settings.siteTitle,
+      description: settings.siteDescription,
+      url: baseUrl,
+      siteName: settings.companyName,
+      images: [
+        {
+          url: `${baseUrl}/images/og-cover.jpg`,
+          width: 1200,
+          height: 630,
+          alt: `${settings.companyName} - Industrial & Architectural Thermal Insulation`,
+        },
+      ],
+      locale: 'en_US',
+      type: 'website',
+    },
+    twitter: {
+      card: 'summary_large_image',
+      title: settings.siteTitle,
+      description: settings.siteDescription,
+      images: [`${baseUrl}/images/og-cover.jpg`],
+    },
+  };
+}
 
 export default async function HomePage() {
   const [settings, banners, featuredProducts, latestArticles] = await Promise.all([
@@ -84,6 +123,24 @@ export default async function HomePage() {
       href: '/categories/rubber-foam-insulation',
     },
     {
+      name: 'Basalt Rock Wool',
+      forms: 'Curtain Wall · Roof · Exterior Boards',
+      lambda: '0.035 – 0.040 W/m·K',
+      temp: 'Up to +1200°C Firestop',
+      fire: 'EN 13501-1 Euroclass A1',
+      secondary: 'Hydrophobic ≥ 98%',
+      href: '/categories/rock-wool-insulation',
+    },
+    {
+      name: 'Extruded Polystyrene (XPS)',
+      forms: 'Class B1 Boards · Double-Slotted',
+      lambda: '0.028 – 0.032 W/m·K',
+      temp: '-50°C to +75°C',
+      fire: 'GB 8624 Class B1 / ASTM E84',
+      secondary: '250 – 500 kPa Compressive',
+      href: '/categories/xps-insulation-board',
+    },
+    {
       name: 'Acoustic Soundproofing Panels',
       forms: 'Fabric-Wrapped Wall & Ceiling',
       lambda: '0.035 W/m·K',
@@ -95,7 +152,7 @@ export default async function HomePage() {
     {
       name: 'Removable Valve Jackets',
       forms: '3D CAD Custom Valve & Flange',
-      lambda: '0.038 W/m·K',
+      lambda: '0.032 – 0.038 W/m·K',
       temp: 'Up to +1000°C',
       fire: 'A1 Non-Combustible Core',
       secondary: 'Reusable · 90% Heat Cut',
@@ -107,9 +164,9 @@ export default async function HomePage() {
     {
       num: '01',
       icon: Building2,
-      title: 'Building Envelope & Curtain Walls',
+      title: 'Building Envelope & HVAC Glass Wool',
       tag: 'EN 13501-1 CLASS A1',
-      desc: 'High-density centrifugal glass wool boards and foil-laminated blankets for commercial cavity walls, steel-structure roofs, and drywall partitions.',
+      desc: 'High-density centrifugal glass wool boards, pipe shells, and foil-laminated blankets for commercial cavity walls, steel-structure roofs, and HVAC ductwork.',
       href: '/categories/glass-wool-insulation',
     },
     {
@@ -117,23 +174,39 @@ export default async function HomePage() {
       icon: Wind,
       title: 'HVAC Ducts & Chilled-Water Piping',
       tag: 'BS 476 CLASS 0 · µ ≥ 10,000',
-      desc: 'Closed-cell elastomeric rubber foam sheets, pre-slit pipe tubes, and aluminum-foil facings delivering zero-condensation HVAC efficiency.',
+      desc: 'Closed-cell elastomeric rubber foam sheets, cryogenic tubes, and foil-clad rolls delivering zero-condensation HVAC efficiency.',
       href: '/categories/rubber-foam-insulation',
     },
     {
       num: '03',
-      icon: Volume2,
-      title: 'Architectural Acoustic Soundproofing',
-      tag: 'NRC 0.90 – 1.00',
-      desc: 'High-absorption fabric-wrapped glass wool wall and ceiling acoustic panels engineered for recording studios, auditoriums, cinemas, and offices.',
-      href: '/categories/acoustic-soundproofing-panels',
+      icon: Layers,
+      title: 'Curtain Wall & Roof Basalt Rock Wool',
+      tag: '1200°C FIRESTOP · HYDROPHOBIC',
+      desc: 'High-density basalt mineral rock wool slabs for exterior curtain wall fire barriers, industrial roof decks, and acoustic facade envelopes.',
+      href: '/categories/rock-wool-insulation',
     },
     {
       num: '04',
+      icon: Snowflake,
+      title: 'Underfloor Heating & Cold Storage XPS',
+      tag: 'CLASS B1 · 250–500 kPa',
+      desc: 'High-compressive-strength Class B1 extruded polystyrene boards and double-slotted radiant floor heating panels with zero water absorption.',
+      href: '/categories/xps-insulation-board',
+    },
+    {
+      num: '05',
+      icon: Volume2,
+      title: 'Architectural Acoustic Soundproofing',
+      tag: 'NRC 0.90 – 1.00',
+      desc: 'High-absorption fabric-wrapped glass wool and elastomeric acoustic damping panels engineered for studios, auditoriums, cinemas, and offices.',
+      href: '/categories/acoustic-soundproofing-panels',
+    },
+    {
+      num: '06',
       icon: Flame,
-      title: 'Removable Valve Jackets & High-Temp Fabrics',
-      tag: 'UP TO +1000°C',
-      desc: '3D-tailored removable thermal blankets for industrial steam valves, flanges, heat exchangers, and silicone/PTFE high-temperature fiberglass textiles.',
+      title: 'Removable Valve Jackets & High-Temp Systems',
+      tag: 'UP TO +1000°C · 90% HEAT CUT',
+      desc: '3D-tailored removable thermal blankets for industrial steam valves, flanges, heat exchangers, plus hydrophobic silica aerogel and ceramic fiber lines.',
       href: '/categories/removable-insulation-jackets',
     },
   ];
@@ -347,7 +420,7 @@ export default async function HomePage() {
               Application Ecosystems
             </div>
             <h2 className="font-display text-3xl sm:text-4xl font-bold text-ink tracking-tight">
-              Four Core Thermal & Acoustic Domains
+              Six Core Thermal &amp; Acoustic Domains
             </h2>
           </div>
           <Link
@@ -440,7 +513,7 @@ export default async function HomePage() {
                     className="relative aspect-[4/3] w-full bg-stonebg border-b border-rule flex items-center justify-center overflow-hidden block"
                   >
                     <LazyImage
-                      src={product.coverImage || '/images/products/glass-wool-blanket.svg'}
+                      src={product.coverImage || '/images/products/glass-wool-blanket.webp'}
                       alt={product.name}
                       fill
                       sizes="(max-width: 768px) 100vw, (max-width: 1200px) 50vw, 33vw"
@@ -536,8 +609,8 @@ export default async function HomePage() {
             <div className="lg:col-span-6 bg-wash border-t lg:border-t-0 lg:border-l border-rule flex flex-col">
               <div className="relative min-h-[300px] lg:min-h-[360px] flex-1 overflow-hidden">
                 <LazyImage
-                  src="/api/media/view?key=uploads%2F2026%2F08%2F1787042349292-armortherm-high-tech-manufacturing-facility.jpg"
-                  alt="ArmorTherm Automated Glass Wool Spinning and Rubber Foam Extrusion Facility"
+                  src="/images/home/factory-lab-verification.webp"
+                  alt="ArmorTherm Automated Glass Wool Spinning and Batch Quality Verification Laboratory"
                   fill
                   sizes="(max-width: 1024px) 100vw, 50vw"
                   className="object-cover"

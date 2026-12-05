@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import prisma from '@/lib/prisma';
 import { getAdminSession } from '@/lib/auth';
+import { notifyIndexNow } from '@/lib/seo-indexing';
 
 export async function GET(req: NextRequest) {
   try {
@@ -85,6 +86,10 @@ export async function POST(req: NextRequest) {
         isPublished: isPublished !== undefined ? Boolean(isPublished) : true,
       },
     });
+
+    if (article.isPublished) {
+      notifyIndexNow([`/news/${article.slug}`, '/news', '/sitemap.xml']).catch(() => {});
+    }
 
     return NextResponse.json({ success: true, article });
   } catch (error: any) {

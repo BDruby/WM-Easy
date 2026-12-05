@@ -33,6 +33,13 @@ interface ParsedCommentLead {
   email: string;
   phone: string;
   whatsapp: string;
+  isBuyer: boolean;
+  intentType: 'PRICE_INQUIRY' | 'CATALOG_SAMPLE' | 'DISTRIBUTOR' | 'PROJECT_RFQ' | 'TECHNICAL_ASK' | 'IGNORE';
+  intentScore: number;
+  icpTier: 'HIGH' | 'MEDIUM' | 'LOW';
+  extractedNeed: string;
+  matchedProduct: string;
+  suggestedIcebreaker: string;
 }
 
 const PRODUCT_OPTIONS = [
@@ -46,7 +53,7 @@ const PRODUCT_OPTIONS = [
 const EMAIL_RE = /[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/;
 const PHONE_RE = /(?:\+\d{1,3}[\s.-]?)?(?:\(?\d{2,4}\)?[\s.-]?)?\d{3,4}[\s.-]?\d{3,4}/;
 
-function parseAllRawComments(rawText: string): ParsedCommentLead[] {
+function parseAllRawCommentsFallback(rawText: string, productLabel: string): ParsedCommentLead[] {
   const lines = rawText
     .split(/\n+/)
     .map((l) => l.trim())
@@ -60,6 +67,8 @@ function parseAllRawComments(rawText: string): ParsedCommentLead[] {
     const phoneMatch = commentText.match(PHONE_RE);
     const phoneDigits = phoneMatch ? phoneMatch[0].replace(/\D/g, '') : '';
     const phone = phoneDigits.length >= 8 && phoneDigits.length <= 15 ? phoneMatch![0].trim() : '';
+    const hasContact = Boolean(emailMatch || phone);
+    const score = hasContact ? 80 : 50;
 
     return {
       id: `raw-${idx}-${Date.now()}`,
@@ -69,6 +78,13 @@ function parseAllRawComments(rawText: string): ParsedCommentLead[] {
       email: emailMatch ? emailMatch[0].toLowerCase() : '',
       phone,
       whatsapp: phone,
+      isBuyer: hasContact,
+      intentType: hasContact ? 'CATALOG_SAMPLE' : 'IGNORE',
+      intentScore: score,
+      icpTier: score >= 75 ? 'HIGH' : score >= 55 ? 'MEDIUM' : 'LOW',
+      extractedNeed: hasContact ? '留有直接联系方式待跟进' : '普通评论（未识别明确采购词）',
+      matchedProduct: productLabel,
+      suggestedIcebreaker: '',
     };
   });
 }
@@ -87,6 +103,7 @@ export default function CompetitorCommentPanel({ onImported }: CompetitorComment
   const [rawComments, setRawComments] = useState('');
   const [parsedLeads, setParsedLeads] = useState<ParsedCommentLead[]>([]);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const [analyzing, setAnalyzing] = useState(false);
   const [importing, setImporting] = useState(false);
   const [feedback, setFeedback] = useState<string | null>(null);
 
@@ -120,13 +137,78 @@ export default function CompetitorCommentPanel({ onImported }: CompetitorComment
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const handleParseAll = () => {
+  const handleAnalyzeComments = async () => {
     if (!rawComments.trim()) return;
-    const list = parseAllRawComments(rawComments);
-    setParsedLeads(list);
-    // Keep 100% of commenters checked — zero AI filtering so no casual-comment buyer is ever missed
-    setSelectedIds(list.map((x) => x.id));
-    setFeedback(`已全量解析 ${list.length} 位评论人（不做过滤，已全部默认勾选，可直接一键批量入库）。`);
+    setAnalyzing(true);
+    setFeedback(null);
+    const productLabel =
+      PRODUCT_OPTIONS.find((o) => o.id === productLine)?.label || 'Thermal Insulation Systems';
+
+    try {
+      const res = await fetch('/api/leads/comment-analyze', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          competitorName: selectedPeer?.pageName || 'Competitor Post',
+          productLine,
+          rawText: rawComments,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok || !Array.isArray(data?.analyzed)) {
+        throw new Error(data?.error || 'AI 意向解析接口异常');
+      }
+
+      const list: ParsedCommentLead[] = data.analyzed.map((item: any, idx: number) => {
+        const score = Number(item.intentScore) || 0;
+        const intentType = item.intentType || 'IGNORE';
+        const icpTier: 'HIGH' | 'MEDIUM' | 'LOW' =
+          intentType !== 'IGNORE' && score >= 75
+            ? 'HIGH'
+            : intentType !== 'IGNORE' && score >= 55
+              ? 'MEDIUM'
+              : 'LOW';
+
+        return {
+          id: item.id || `cmt-${idx}-${Date.now()}`,
+          authorName: item.authorName || `FB 评论潜客 #${idx + 1}`,
+          profileUrl: item.profileUrl || '',
+          commentText: item.commentText || '',
+          email: item.email || '',
+          phone: item.phone || '',
+          whatsapp: item.whatsapp || item.phone || '',
+          isBuyer: Boolean(item.isBuyer),
+          intentType,
+          intentScore: score,
+          icpTier,
+          extractedNeed: item.extractedNeed || '',
+          matchedProduct: item.matchedProduct || productLabel,
+          suggestedIcebreaker: item.suggestedIcebreaker || '',
+        };
+      });
+
+      setParsedLeads(list);
+      const autoSelected = list
+        .filter((x) => x.icpTier === 'HIGH' || x.icpTier === 'MEDIUM')
+        .map((x) => x.id);
+      setSelectedIds(autoSelected);
+
+      const highCount = list.filter((x) => x.icpTier === 'HIGH').length;
+      const medCount = list.filter((x) => x.icpTier === 'MEDIUM').length;
+      const lowCount = list.filter((x) => x.icpTier === 'LOW').length;
+      setFeedback(
+        `${data.usedAi ? 'AI 语义' : '规则引擎'}已完成分层识别：高意向 HIGH ${highCount} 人、中意向 MEDIUM ${medCount} 人（均已默认勾选），低意向/泛评论 ${lowCount} 人（默认不选，您仍可手动勾选入库）。`
+      );
+    } catch {
+      const list = parseAllRawCommentsFallback(rawComments, productLabel);
+      setParsedLeads(list);
+      setSelectedIds(
+        list.filter((x) => x.icpTier === 'HIGH' || x.icpTier === 'MEDIUM').map((x) => x.id)
+      );
+      setFeedback(`已使用本地规则分层解析 ${list.length} 条评论，高/中意向已默认勾选。`);
+    } finally {
+      setAnalyzing(false);
+    }
   };
 
   const handleBatchImport = async () => {
@@ -144,11 +226,15 @@ export default function CompetitorCommentPanel({ onImported }: CompetitorComment
           region: region || 'Global',
           leads: picked.map((p) => ({
             ...p,
-            intentType: 'COMMENT_PROSPECT',
-            intentScore: p.email || p.phone ? 85 : 75,
-            extractedNeed: `同行「${selectedPeer?.pageName || '竞品'}」帖子评论区全量截流`,
+            intentType: p.intentType,
+            intentScore: p.intentScore,
+            extractedNeed:
+              p.extractedNeed || `同行「${selectedPeer?.pageName || '竞品'}」帖子评论区采购意向买家`,
             matchedProduct:
-              PRODUCT_OPTIONS.find((o) => o.id === productLine)?.label || 'Thermal Insulation Systems',
+              p.matchedProduct ||
+              PRODUCT_OPTIONS.find((o) => o.id === productLine)?.label ||
+              'Thermal Insulation Systems',
+            suggestedIcebreaker: p.suggestedIcebreaker,
           })),
         }),
       });
@@ -269,17 +355,17 @@ export default function CompetitorCommentPanel({ onImported }: CompetitorComment
         </div>
       </div>
 
-      {/* Step 2: Zero-Filter All-Comment Batch Capture */}
+      {/* Step 2: AI/Heuristic Buyer-Intent Comment Capture */}
       <div className="p-4 bg-stonebg border border-rule rounded space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
             <MessageSquareText className="w-4 h-4 text-terracotta" />
             <span className="font-bold text-ink">
-              全量评论人批量入库（不过滤“水评论”，不漏掉任何潜在买家 · 当前同行：{selectedPeer?.pageName || '任意同行'}）
+              AI 评论意向分层筛选（高/中意向自动勾选，低意向保留可选 · 当前同行：{selectedPeer?.pageName || '任意同行'}）
             </span>
           </div>
           <span className="text-[11px] text-graphite">
-            优先使用 <strong>Chrome 侧边栏第 2 标签</strong> 一键直采，也可直接粘贴评论文本快速入库
+            支持 <strong>Chrome 侧边栏第 2 标签</strong> 一键直采，或粘贴公开评论进行 AI 采购意向评分
           </span>
         </div>
 
@@ -287,19 +373,19 @@ export default function CompetitorCommentPanel({ onImported }: CompetitorComment
           rows={3}
           value={rawComments}
           onChange={(e) => setRawComments(e.target.value)}
-          placeholder={`每行粘贴一条评论（支持 "姓名: 评论内容"），所有评论人均保留并自动提取邮箱/电话：\nAhmed Al-Harbi: Interested +971501234567\nJohn Smith: Nice\nMarco Rossi: Send catalog marco@milanmep.it`}
+          placeholder={`每行粘贴一条评论（支持 "姓名: 评论内容"），AI 将自动评分与分层并提取邮箱/电话：\nAhmed Al-Harbi: Please send price for 25mm Class 0 rubber foam +971501234567\nJohn Smith: Nice photo\nMarco Rossi: Need distributor catalog marco@milanmep.it`}
           className="w-full p-3 text-xs leading-relaxed"
         />
 
         <div className="flex flex-wrap items-center justify-between gap-2">
           <button
             type="button"
-            disabled={!rawComments.trim()}
-            onClick={handleParseAll}
+            disabled={!rawComments.trim() || analyzing}
+            onClick={handleAnalyzeComments}
             className="px-4 py-2 bg-ink hover:bg-stone-800 text-white font-semibold rounded text-xs inline-flex items-center gap-1.5 disabled:opacity-50 transition"
           >
-            <Users className="w-3.5 h-3.5" />
-            全量解析评论人（零过滤）
+            {analyzing ? <RefreshCw className="w-3.5 h-3.5 animate-spin" /> : <Users className="w-3.5 h-3.5" />}
+            {analyzing ? 'AI 意向评分中...' : 'AI 智能意向分层解析'}
           </button>
 
           {parsedLeads.length > 0 && (
@@ -310,7 +396,7 @@ export default function CompetitorCommentPanel({ onImported }: CompetitorComment
               className="px-4 py-2 bg-terracotta hover:bg-terracotta-hover text-white font-semibold rounded text-xs inline-flex items-center gap-1.5 disabled:opacity-50 transition"
             >
               {importing ? <RefreshCw className="w-3.5 h-3.5 animate-spin" /> : <Download className="w-3.5 h-3.5" />}
-              一键批量采集入库（已选 {selectedIds.length} / {parsedLeads.length} 人）
+              一键批量入库已选买家（{selectedIds.length} / {parsedLeads.length} 人）
             </button>
           )}
         </div>
@@ -337,9 +423,9 @@ export default function CompetitorCommentPanel({ onImported }: CompetitorComment
                         )}
                       </button>
                     </th>
-                    <th className="py-2.5 px-3 font-bold">评论人</th>
-                    <th className="py-2.5 px-3 font-bold">原始评论内容</th>
-                    <th className="py-2.5 px-3 font-bold">自动提取联系方式</th>
+                    <th className="py-2.5 px-3 font-bold">评论人 / 意向分层</th>
+                    <th className="py-2.5 px-3 font-bold">原始评论 & AI 需求识别</th>
+                    <th className="py-2.5 px-3 font-bold">联系方式</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-rule">
@@ -356,11 +442,30 @@ export default function CompetitorCommentPanel({ onImported }: CompetitorComment
                             )}
                           </button>
                         </td>
-                        <td className="py-2.5 px-3 font-bold text-ink whitespace-nowrap">
-                          {item.authorName}
+                        <td className="py-2.5 px-3 whitespace-nowrap">
+                          <div className="font-bold text-ink">{item.authorName}</div>
+                          <div className="flex items-center gap-1 mt-1">
+                            <span
+                              className={`px-1.5 py-0.5 rounded font-mono text-[10px] font-bold border ${
+                                item.icpTier === 'HIGH'
+                                  ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
+                                  : item.icpTier === 'MEDIUM'
+                                    ? 'bg-amber-50 text-amber-800 border-amber-200'
+                                    : 'bg-stonebg text-graphite border-rule'
+                              }`}
+                            >
+                              {item.icpTier} · {item.intentScore}
+                            </span>
+                            <span className="text-[10px] text-graphite">{item.intentType}</span>
+                          </div>
                         </td>
                         <td className="py-2.5 px-3 text-graphite max-w-md">
-                          {item.commentText}
+                          <div className="text-ink">{item.commentText}</div>
+                          {item.extractedNeed && (
+                            <div className="text-[11px] text-terracotta mt-0.5">
+                              {item.extractedNeed} · 匹配：{item.matchedProduct}
+                            </div>
+                          )}
                         </td>
                         <td className="py-2.5 px-3 font-mono text-[11px] text-ink whitespace-nowrap">
                           {item.email && <div className="text-emerald-800">{item.email}</div>}

@@ -1,24 +1,47 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { getAllSettings, updateSettings } from '@/lib/settings';
+import { getAllSettings, updateSettings, SiteSettings } from '@/lib/settings';
 import { getAdminSession } from '@/lib/auth';
+
+const PUBLIC_SETTINGS_ALLOWLIST: Array<keyof SiteSettings> = [
+  'companyName',
+  'companyTagline',
+  'companyAddress',
+  'companyPhone',
+  'companyEmail',
+  'whatsapp',
+  'skype',
+  'wechat',
+  'siteTitle',
+  'siteKeywords',
+  'siteDescription',
+  'canonicalBaseUrl',
+  'googleAnalyticsId',
+  'geoRegion',
+  'geoPlacename',
+  'geoPosition',
+  'facebookUrl',
+  'linkedinUrl',
+  'twitterUrl',
+  'youtubeUrl',
+  'instagramUrl',
+  'defaultLanguage',
+  'enabledLanguages',
+  'turnstileEnabled',
+  'turnstileSiteKey',
+  'metaPixelId',
+];
 
 export async function GET(req: NextRequest) {
   try {
     const settings = await getAllSettings();
     const session = getAdminSession(req);
     if (!session) {
-      // Mask sensitive server-only credentials for public storefront requests
-      const sanitized = {
-        ...settings,
-        metaCapiToken: '',
-        metaPageAccessToken: '',
-        metaWebhookVerifyToken: '',
-        openaiApiKey: '',
-        smtpPass: '',
-        r2SecretAccessKey: '',
-        turnstileSecretKey: '',
-      };
-      return NextResponse.json({ settings: sanitized });
+      // Return only explicit public storefront keys for unauthenticated requests
+      const publicSettings: Partial<SiteSettings> = {};
+      for (const key of PUBLIC_SETTINGS_ALLOWLIST) {
+        publicSettings[key] = settings[key];
+      }
+      return NextResponse.json({ settings: publicSettings });
     }
     return NextResponse.json({ settings });
   } catch (error: any) {

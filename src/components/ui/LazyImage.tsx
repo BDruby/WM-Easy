@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import Image, { ImageProps } from 'next/image';
 
 interface LazyImageProps extends Omit<ImageProps, 'onLoadingComplete' | 'onError'> {
@@ -18,11 +18,15 @@ export default function LazyImage({
   containerClassName = '',
   priority = false,
   sizes = '(max-width: 768px) 100vw, (max-width: 1200px) 50vw, 33vw',
-  fallbackSrc = '/images/products/glass-wool-blanket.svg',
+  fallbackSrc = '/images/products/glass-wool-blanket.webp',
   ...rest
 }: LazyImageProps) {
   const [loaded, setLoaded] = useState(false);
   const [error, setError] = useState(false);
+
+  useEffect(() => {
+    setError(false);
+  }, [src]);
 
   const currentSrc = error ? fallbackSrc : (src || fallbackSrc);
 

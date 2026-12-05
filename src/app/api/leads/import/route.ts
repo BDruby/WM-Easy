@@ -13,6 +13,7 @@ import {
   LeadSocialMeta,
 } from '@/lib/fb-lead-engine';
 import { enrichLeadWithWebsite, sanitizeEmail } from '@/lib/lead-scraper';
+import { normalizeDomain } from '@/lib/lead-ai';
 
 export async function OPTIONS(req: NextRequest) {
   return extensionOptionsResponse(req);
@@ -156,11 +157,23 @@ export async function POST(req: NextRequest) {
     }
 
     const notesSummary = [bio, recentPost].filter(Boolean).join('\n').slice(0, 1200) || undefined;
+    const resolvedDomain = normalizeDomain(cleanWebsite);
+    const matchedProductsStr = JSON.stringify(icp.matchedProducts);
 
     if (existing) {
+      const prevMeta = parseSocialMeta(existing.socialLinks);
+      const hasExistingQualification = existing.icpScore !== null && existing.icpScore !== undefined;
       const mergedMeta: LeadSocialMeta = {
-        ...parseSocialMeta(existing.socialLinks),
+        ...prevMeta,
         ...newMeta,
+        ...(hasExistingQualification && prevMeta.icpScore !== undefined
+          ? {
+              icpScore: existing.icpScore ?? prevMeta.icpScore,
+              icpTier: (existing.icpTier as any) || prevMeta.icpTier,
+              matchedProducts: prevMeta.matchedProducts || newMeta.matchedProducts,
+              qualificationReason: existing.aiSummary || prevMeta.qualificationReason,
+            }
+          : {}),
       };
       const updated = await prisma.marketingLead.update({
         where: { id: existing.id },
@@ -170,7 +183,12 @@ export async function POST(req: NextRequest) {
           address: address || existing.address,
           phone: resolvedPhone || existing.phone,
           website: cleanWebsite || existing.website,
+          domain: resolvedDomain || existing.domain,
           email: resolvedEmail || existing.email,
+          icpScore: existing.icpScore ?? icp.icpScore,
+          icpTier: existing.icpTier ?? icp.icpTier,
+          matchedProducts: existing.matchedProducts || matchedProductsStr,
+          aiSummary: existing.aiSummary || icp.qualificationReason,
           socialLinks: JSON.stringify(mergedMeta),
           notes: notesSummary || existing.notes,
         },
@@ -193,10 +211,15 @@ export async function POST(req: NextRequest) {
         address: address || '',
         phone: resolvedPhone || (whatsapp ? String(whatsapp).trim() : ''),
         website: cleanWebsite,
+        domain: resolvedDomain,
         email: resolvedEmail,
         source: String(source || 'FACEBOOK_EXTENSION'),
         placeId: placeId || undefined,
         status: 'PENDING',
+        icpScore: icp.icpScore,
+        icpTier: icp.icpTier,
+        matchedProducts: matchedProductsStr,
+        aiSummary: icp.qualificationReason,
         socialLinks: JSON.stringify(newMeta),
         notes: notesSummary || null,
       },

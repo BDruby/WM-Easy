@@ -1,9 +1,14 @@
 import React from 'react';
 import { notFound } from 'next/navigation';
 import Link from 'next/link';
-import prisma from '@/lib/prisma';
+import prisma, { withDbRetry } from '@/lib/prisma';
 import { getAllSettings } from '@/lib/settings';
-import { generateProductSchema, generateBreadcrumbSchema } from '@/lib/geo-schema';
+import {
+  generateProductSchema,
+  generateBreadcrumbSchema,
+  generateFaqSchema,
+} from '@/lib/geo-schema';
+import { parseProductSpecs } from '@/lib/specs';
 import { marked } from 'marked';
 import {
   ShieldCheck,
@@ -13,6 +18,7 @@ import {
   Award,
   Ship,
   ArrowRight,
+  HelpCircle,
 } from 'lucide-react';
 import ProductDetailClient from '@/components/ProductDetailClient';
 import LazyImage from '@/components/ui/LazyImage';
@@ -22,21 +28,47 @@ import { Metadata } from 'next';
 export const revalidate = 60;
 
 export async function generateMetadata({ params }: { params: { slug: string } }): Promise<Metadata> {
-  const product = await prisma.product.findUnique({
-    where: { slug: params.slug },
-    include: { category: true },
-  });
+  const [settings, product] = await Promise.all([
+    getAllSettings(),
+    withDbRetry((db) =>
+      db.product.findUnique({
+        where: { slug: params.slug },
+        include: { category: true },
+      })
+    ).catch(() => null),
+  ]);
 
   if (!product) return { title: 'Product Not Found' };
 
+  const baseUrl = settings.canonicalBaseUrl.replace(/\/+$/, '');
+  const rawTitle = (product.metaTitle || product.name).replace(/\s*\|\s*ArmorTherm.*$/i, '').trim();
+  const fullTitle = `${rawTitle} | ${settings.companyName}`;
+  const description = product.metaDescription || product.summary || product.name;
+  const rawImg = product.coverImage || '/images/product-default.webp';
+  const absImg = rawImg.startsWith('http')
+    ? rawImg
+    : `${baseUrl}${rawImg.startsWith('/') ? '' : '/'}${rawImg}`;
+
   return {
-    title: product.metaTitle || `${product.name} | ArmorTherm`,
-    description: product.metaDescription || product.summary || product.name,
+    title: rawTitle,
+    description,
     keywords: product.metaKeywords ? product.metaKeywords.split(',').map((k) => k.trim()) : [],
+    alternates: {
+      canonical: `/products/${product.slug}`,
+    },
     openGraph: {
-      title: product.metaTitle || product.name,
-      description: product.metaDescription || product.summary || '',
-      images: product.coverImage ? [product.coverImage] : [],
+      title: fullTitle,
+      description,
+      url: `${baseUrl}/products/${product.slug}`,
+      siteName: settings.companyName,
+      type: 'website',
+      images: [absImg],
+    },
+    twitter: {
+      card: 'summary_large_image',
+      title: fullTitle,
+      description,
+      images: [absImg],
     },
   };
 }
@@ -83,23 +115,42 @@ export default async function ProductDetailPage({
   );
 
   let features: string[] = [];
-  let specs: Array<{ label: string; value: string }> = [];
-  let images: string[] = [product.coverImage || ''];
+  let images: string[] = [product.coverImage || '/images/product-default.webp'];
   try {
     features = product.features ? JSON.parse(product.features) : [];
   } catch {
     features = [];
   }
+  const specs = parseProductSpecs(product.specs);
   try {
-    specs = product.specs ? JSON.parse(product.specs) : [];
+    images = product.images ? JSON.parse(product.images) : [product.coverImage || '/images/product-default.webp'];
   } catch {
-    specs = [];
+    images = [product.coverImage || '/images/product-default.webp'];
   }
-  try {
-    images = product.images ? JSON.parse(product.images) : [product.coverImage || ''];
-  } catch {
-    images = [product.coverImage || ''];
-  }
+
+  const keySpecSummary =
+    specs.length > 0
+      ? specs
+          .slice(0, 3)
+          .map((s) => `${s.label}: ${s.value}`)
+          .join('; ')
+      : 'ASTM C518 / EN 13501-1 compliant thermal conductivity and fire performance';
+
+  const productFaqs: Array<{ question: string; answer: string }> = [
+    {
+      question: `What are the verified technical properties of ${product.name}?`,
+      answer: `${product.name} (${product.category?.name || 'ArmorTherm Insulation'}) is tested in-house against ASTM, ISO 9001:2015, and EN/BS standards (${keySpecSummary}). Batch mill test reports are included with export shipments.`,
+    },
+    {
+      question: `Can ArmorTherm customize thickness, density, or foil facing for ${product.name}?`,
+      answer: `Yes. As a direct manufacturer, ArmorTherm supports custom OEM density, sheet/roll thickness, reinforced aluminum foil facing (FSK/ALU), pre-slit pipe sizing, and private-label export packaging.`,
+    },
+    {
+      question: `What is the MOQ, 40HQ container loading, and sample lead time for ${product.name}?`,
+      answer: `Physical sample swatch boxes ship via DHL/FedEx in 3–5 business days. Commercial 20GP/40HQ container orders support vacuum-compressed loading (where applicable) and third-party SGS or Intertek pre-shipment inspection.`,
+    },
+  ];
+  const faqSchema = generateFaqSchema(productFaqs);
 
   return (
     <div className="py-10 pb-24 space-y-12 max-w-[1360px] mx-auto px-4 sm:px-6 lg:px-8">
@@ -111,6 +162,12 @@ export default async function ProductDetailPage({
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: JSON.stringify(breadcrumbSchema) }}
       />
+      {faqSchema && (
+        <script
+          type="application/ld+json"
+          dangerouslySetInnerHTML={{ __html: JSON.stringify(faqSchema) }}
+        />
+      )}
 
       {/* Breadcrumb */}
       <nav className="flex flex-wrap items-center gap-2 font-mono text-[11px] uppercase tracking-wider text-graphite">
@@ -257,6 +314,29 @@ export default async function ProductDetailPage({
           />
         </section>
       )}
+
+      {/* Visible Technical & Procurement FAQs (1:1 synchronized with FAQPage JSON-LD) */}
+      <section className="bg-surface border border-rule rounded overflow-hidden">
+        <div className="px-6 py-4 bg-wash border-b border-rule flex items-center gap-2">
+          <HelpCircle className="w-4 h-4 text-terracotta" />
+          <h2 className="font-display text-lg font-bold text-ink">
+            Technical &amp; Procurement FAQs
+          </h2>
+        </div>
+        <div className="divide-y divide-rule">
+          {productFaqs.map((faq, index) => (
+            <div key={index} className="p-6 space-y-2">
+              <h3 className="font-display text-sm sm:text-base font-bold text-ink flex items-start gap-2.5">
+                <span className="font-mono text-xs text-terracotta pt-0.5">
+                  Q{String(index + 1).padStart(2, '0')}
+                </span>
+                <span>{faq.question}</span>
+              </h3>
+              <p className="text-sm text-graphite pl-8 leading-relaxed">{faq.answer}</p>
+            </div>
+          ))}
+        </div>
+      </section>
 
       {/* Related Products */}
       {relatedProducts.length > 0 && (

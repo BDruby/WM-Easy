@@ -10,12 +10,26 @@
 
 import prisma from './prisma';
 import { getAllSettings } from './settings';
+import { parseAiJsonSafely } from './ai';
+import {
+  RawSearchHit,
+  expandIndustryTerms,
+  searchBraveWeb,
+  searchSerpApiWeb,
+  searchSerperWeb,
+} from './compliant-lead-sources';
+import {
+  computeHeuristicIcpProfile,
+  normalizeDomain,
+  sanitizeEmail,
+} from './lead-ai';
 import {
   enrichLeadWithWebsite,
-  expandIndustryTerms,
-  sanitizeEmail,
   searchFreeOpenDirectory,
 } from './lead-scraper';
+
+export { computeHeuristicIcpProfile };
+export type { RawSearchHit };
 
 export interface LeadSocialMeta {
   facebook?: string;
@@ -178,98 +192,6 @@ export function parseSocialMeta(raw?: string | null): LeadSocialMeta {
   }
 }
 
-/**
- * Deterministic ICP fit scorer (0-100) tailored to ArmorTherm's 4 core insulation product lines.
- */
-export function computeHeuristicIcpProfile(input: {
-  companyName?: string;
-  industry?: string;
-  region?: string;
-  bio?: string;
-  email?: string | null;
-  phone?: string | null;
-  website?: string | null;
-}): {
-  icpScore: number;
-  icpTier: 'HIGH' | 'MEDIUM' | 'LOW';
-  matchedProducts: string[];
-  qualificationReason: string;
-} {
-  const haystack = [
-    input.companyName || '',
-    input.industry || '',
-    input.region || '',
-    input.bio || '',
-  ]
-    .join(' ')
-    .toLowerCase();
-
-  let score = 48;
-  const matchedProducts: string[] = [];
-
-  if (/hvac|air condition|chiller|duct|refrigerat|cold chain|cold room|mep/.test(haystack)) {
-    score += 22;
-    matchedProducts.push('Closed-Cell Elastomeric Rubber Foam (Class 0)');
-  }
-  if (/insulat|building material|construction|facade|curtain wall|steel structure|drywall|roofing|contractor|builder/.test(haystack)) {
-    score += 18;
-    matchedProducts.push('Euroclass A1 Glass Wool Boards & Blankets');
-  }
-  if (/acoustic|soundproof|studio|cinema|auditorium|interior|ceiling/.test(haystack)) {
-    score += 16;
-    matchedProducts.push('NRC 0.95 Fabric-Wrapped Acoustic Panels');
-  }
-  if (/valve|steam|boiler|petrochemical|refinery|industrial pipe|thermal oil|epc|plant/.test(haystack)) {
-    score += 20;
-    matchedProducts.push('Custom Removable Valve Insulation Jackets (Up to 1000°C)');
-  }
-  if (/distributor|wholesale|supplier|trading|import|supply/.test(haystack)) {
-    score += 10;
-  }
-
-  // Contactability bonus
-  if (input.email) score += 8;
-  if (input.phone) score += 5;
-  if (input.website) score += 5;
-
-  const clamped = Math.max(25, Math.min(98, score));
-  const icpTier: 'HIGH' | 'MEDIUM' | 'LOW' =
-    clamped >= 75 ? 'HIGH' : clamped >= 55 ? 'MEDIUM' : 'LOW';
-
-  if (matchedProducts.length === 0) {
-    matchedProducts.push(
-      'Euroclass A1 Glass Wool Boards & Blankets',
-      'Closed-Cell Elastomeric Rubber Foam (Class 0)'
-    );
-  }
-
-  const regionText = input.region ? ` in ${input.region}` : '';
-  const qualificationReason =
-    icpTier === 'HIGH'
-      ? `Strong commercial/engineering fit${regionText} directly aligned with ${matchedProducts[0]}.`
-      : icpTier === 'MEDIUM'
-        ? `Relevant building/industrial profile${regionText} suitable for direct factory catalog & sample introduction.`
-        : `General business profile${regionText}; verify active procurement scope via quick sample outreach.`;
-
-  return {
-    icpScore: clamped,
-    icpTier,
-    matchedProducts: matchedProducts.slice(0, 3),
-    qualificationReason,
-  };
-}
-
-function stripHtml(html: string): string {
-  return html
-    .replace(/<[^>]+>/g, ' ')
-    .replace(/&amp;/g, '&')
-    .replace(/&quot;/g, '"')
-    .replace(/&#39;/g, "'")
-    .replace(/&nbsp;/g, ' ')
-    .replace(/\s+/g, ' ')
-    .trim();
-}
-
 function extractFirstEmail(text: string): string | null {
   const matches = text.match(/[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/g);
   if (!matches) return null;
@@ -294,38 +216,6 @@ function cleanFacebookTitle(rawTitle: string): string {
     .replace(/\s*\|\s*Home\s*$/i, '')
     .replace(/^Facebook\s*[-|:]\s*/i, '')
     .trim();
-}
-
-export interface RawSearchHit {
-  url: string;
-  title: string;
-  snippet: string;
-}
-
-const BING_DECOY_HOSTS = new Set([
-  'en.m.wikipedia.org',
-  'en.wikipedia.org',
-  'www.hvac.com',
-  'www.thisoldhouse.com',
-  'www.carrier.com',
-]);
-
-function decodeBingRedirectUrl(rawHref: string): string {
-  const cleaned = rawHref.replace(/&amp;/g, '&').trim();
-  try {
-    const parsed = new URL(cleaned);
-    if (parsed.hostname.endsWith('bing.com') && parsed.pathname.includes('/ck/a')) {
-      const u = parsed.searchParams.get('u');
-      if (u && u.startsWith('a1')) {
-        const b64 = u.slice(2).replace(/-/g, '+').replace(/_/g, '/');
-        const decoded = Buffer.from(b64, 'base64').toString('utf8');
-        if (decoded.startsWith('http')) return decoded;
-      }
-    }
-  } catch {
-    // keep raw cleaned
-  }
-  return cleaned;
 }
 
 export function buildFacebookSearchQuery(params: {
@@ -356,218 +246,23 @@ export function buildFacebookSearchQuery(params: {
   return `site:facebook.com "${coreIndustry}"${cityPart}${countryPart}${groupedExtra}`;
 }
 
-/**
- * Serper.dev Google Search API (2,500 free Google queries with instant signup).
- */
 export async function querySerperGoogle(query: string, serperKey: string): Promise<RawSearchHit[]> {
-  const hits: RawSearchHit[] = [];
-  try {
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 12000);
-    const resp = await fetch('https://google.serper.dev/search', {
-      method: 'POST',
-      signal: controller.signal,
-      headers: {
-        'X-API-KEY': serperKey.trim(),
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({ q: query, num: 20 }),
-    });
-    clearTimeout(timer);
-    if (!resp.ok) return hits;
-
-    const data = await resp.json();
-    const organic = Array.isArray(data?.organic) ? data.organic : [];
-    for (const item of organic) {
-      if (item?.link && item?.title) {
-        hits.push({
-          url: String(item.link),
-          title: String(item.title),
-          snippet: String(item.snippet || ''),
-        });
-      }
-    }
-  } catch (err) {
-    console.warn('[FB Public Radar] Serper query failed:', err);
-  }
-  return hits;
+  return searchSerperWeb(query, serperKey);
 }
 
-/**
- * Fetch public search results via DuckDuckGo HTML endpoint (returns empty cleanly on HTTP 202 bot challenge).
- */
-export async function queryPublicDuckDuckGo(query: string): Promise<{
-  hits: RawSearchHit[];
-  blocked: boolean;
-}> {
-  const hits: RawSearchHit[] = [];
-  let blocked = false;
-  try {
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 9000);
-
-    const resp = await fetch(`https://html.duckduckgo.com/html/?q=${encodeURIComponent(query)}`, {
-      signal: controller.signal,
-      headers: {
-        'User-Agent':
-          'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0.0.0 Safari/537.36',
-        Accept: 'text/html,application/xhtml+xml',
-        'Accept-Language': 'en-US,en;q=0.9',
-      },
-    });
-    clearTimeout(timer);
-
-    if (resp.status === 202 || resp.status === 403 || resp.status === 429) {
-      return { hits, blocked: true };
-    }
-    if (!resp.ok) return { hits, blocked: true };
-    const html = await resp.text();
-    if (html.includes('anomaly-modal') || html.includes('challenge-form')) {
-      return { hits, blocked: true };
-    }
-
-    const blockRegex = /<div[^>]*class="[^"]*result[^"]*"[^>]*>([\s\S]*?)<\/div>\s*<\/div>/gi;
-    let blockMatch;
-    while ((blockMatch = blockRegex.exec(html)) !== null && hits.length < 25) {
-      const block = blockMatch[1];
-      const linkMatch = /<a[^>]*class="[^"]*result__a[^"]*"[^>]*href="([^"]+)"[^>]*>([\s\S]*?)<\/a>/i.exec(
-        block
-      );
-      if (!linkMatch) continue;
-
-      let href = linkMatch[1];
-      if (href.includes('uddg=')) {
-        try {
-          const parsedHref = new URL(
-            href.startsWith('//') ? `https:${href}` : href,
-            'https://duckduckgo.com'
-          );
-          const uddg = parsedHref.searchParams.get('uddg');
-          if (uddg) href = decodeURIComponent(uddg);
-        } catch {
-          // keep original href
-        }
-      }
-
-      const title = stripHtml(linkMatch[2]);
-      const snippetMatch =
-        /<a[^>]*class="[^"]*result__snippet[^"]*"[^>]*>([\s\S]*?)<\/a>|<div[^>]*class="[^"]*result__snippet[^"]*"[^>]*>([\s\S]*?)<\/div>/i.exec(
-          block
-        );
-      const snippet = stripHtml(snippetMatch?.[1] || snippetMatch?.[2] || '');
-
-      if (href && title) {
-        hits.push({ url: href, title, snippet });
-      }
-    }
-  } catch (err) {
-    console.warn('[FB Public Radar] DuckDuckGo query failed:', err);
-  }
-  return { hits, blocked };
-}
-
-/**
- * Fallback public web query via Bing HTML + RSS search with ck/a base64 unwrapping & decoy filtering.
- */
-export async function queryPublicBing(query: string): Promise<{
-  hits: RawSearchHit[];
-  decoyed: boolean;
-}> {
-  const hits: RawSearchHit[] = [];
-  let decoyed = false;
-  try {
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 9000);
-
-    const resp = await fetch(
-      `https://www.bing.com/search?q=${encodeURIComponent(query)}&count=20&mkt=en-US&setlang=en-us`,
-      {
-        signal: controller.signal,
-        headers: {
-          'User-Agent':
-            'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0.0.0 Safari/537.36',
-          Accept: 'text/html',
-          'Accept-Language': 'en-US,en;q=0.9',
-        },
-      }
-    );
-    clearTimeout(timer);
-
-    if (!resp.ok) return { hits, decoyed };
-    const html = await resp.text();
-
-    const algoRegex = /<li[^>]*class="b_algo"[^>]*>([\s\S]*?)<\/li>/gi;
-    let match;
-    let decoyMatches = 0;
-    while ((match = algoRegex.exec(html)) !== null && hits.length < 20) {
-      const block = match[1];
-      const linkMatch = /<h2[^>]*>[\s\S]*?<a[^>]*href="(https?:\/\/[^"]+)"[^>]*>([\s\S]*?)<\/a>/i.exec(
-        block
-      );
-      if (!linkMatch) continue;
-      const resolvedUrl = decodeBingRedirectUrl(linkMatch[1]);
-      try {
-        const h = new URL(resolvedUrl).hostname.toLowerCase();
-        if (BING_DECOY_HOSTS.has(h) || resolvedUrl.includes('find_loc=Los+Angeles')) {
-          decoyMatches++;
-          continue;
-        }
-      } catch {
-        continue;
-      }
-
-      const snippetMatch = /<p[^>]*>([\s\S]*?)<\/p>/i.exec(block);
-      hits.push({
-        url: resolvedUrl,
-        title: stripHtml(linkMatch[2]),
-        snippet: stripHtml(snippetMatch?.[1] || ''),
-      });
-    }
-
-    if (decoyMatches >= 2 && hits.length === 0) {
-      decoyed = true;
-    }
-  } catch (err) {
-    console.warn('[FB Public Radar] Bing query failed:', err);
-  }
-  return { hits, decoyed };
-}
-
-/**
- * Optional SerpApi Google Search (when user configures a SerpApi key).
- */
 export async function querySerpApiGoogle(query: string, serpApiKey: string): Promise<RawSearchHit[]> {
-  const hits: RawSearchHit[] = [];
-  try {
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 14000);
+  return searchSerpApiWeb(query, serpApiKey);
+}
 
-    const url = `https://serpapi.com/search.json?engine=google&q=${encodeURIComponent(query)}&num=20&api_key=${encodeURIComponent(serpApiKey.trim())}`;
-    const resp = await fetch(url, { signal: controller.signal });
-    clearTimeout(timer);
-    if (!resp.ok) return hits;
-
-    const data = await resp.json();
-    const organic = Array.isArray(data.organic_results) ? data.organic_results : [];
-    for (const item of organic) {
-      if (item.link && item.title) {
-        hits.push({
-          url: String(item.link),
-          title: String(item.title),
-          snippet: String(item.snippet || ''),
-        });
-      }
-    }
-  } catch (err) {
-    console.warn('[FB Public Radar] SerpApi query failed:', err);
-  }
-  return hits;
+export async function queryBraveSearch(query: string, braveApiKey: string): Promise<RawSearchHit[]> {
+  return searchBraveWeb(query, braveApiKey);
 }
 
 /**
- * Engine D: Zero-ban public search discovery of B2B Facebook Business Pages,
- * supporting Serper.dev, SerpApi, DuckDuckGo/Bing (when unblocked), AND automatic
- * Open Directory + Corporate Website FB Page discovery fallback when headless search is blocked.
+ * Compliant Facebook & B2B Public Discovery Radar:
+ * - When official Search API keys (Serper, SerpApi, Brave) are configured, queries official APIs.
+ * - When unconfigured, strictly avoids unauthorized HTML SERP scraping and runs compliant
+ *   Open Directory + Website `sameAs` Facebook Link Discovery within <= 25s budget.
  */
 export async function executeFacebookPublicRadar(params: {
   region: string;
@@ -575,6 +270,7 @@ export async function executeFacebookPublicRadar(params: {
   extraKeywords?: string;
   serpApiKey?: string;
   serperApiKey?: string;
+  braveApiKey?: string;
   enrichEmails?: boolean;
 }): Promise<{
   totalFound: number;
@@ -587,23 +283,38 @@ export async function executeFacebookPublicRadar(params: {
   needsKeyOrExtension: boolean;
   leads: any[];
 }> {
-  const { region, industry, extraKeywords, serpApiKey, serperApiKey, enrichEmails = true } = params;
+  const {
+    region,
+    industry,
+    extraKeywords,
+    serpApiKey,
+    serperApiKey,
+    braveApiKey,
+    enrichEmails = true,
+  } = params;
   const query = buildFacebookSearchQuery({ region, industry, extraKeywords, relaxed: false });
   const relaxedQuery = buildFacebookSearchQuery({ region, industry, extraKeywords, relaxed: true });
 
   let hits: RawSearchHit[] = [];
-  let ddgBlocked = false;
-  let bingDecoyed = false;
-  const usedKey = Boolean(
+  const hasOfficialKey = Boolean(
     (serperApiKey && serperApiKey.trim().length > 10) ||
-      (serpApiKey && serpApiKey.trim().length > 10)
+      (serpApiKey && serpApiKey.trim().length > 10) ||
+      (braveApiKey && braveApiKey.trim().length > 10)
   );
 
-  // 1. Official Google Search APIs (Serper.dev or SerpApi)
+  // 1. Official Search APIs only (Serper.dev, SerpApi, Brave Search API)
   if (serperApiKey && serperApiKey.trim().length > 10) {
     hits = await querySerperGoogle(query, serperApiKey);
     if (hits.length < 5) {
       const more = await querySerperGoogle(relaxedQuery, serperApiKey);
+      hits = [...hits, ...more];
+    }
+  }
+
+  if (hits.length === 0 && braveApiKey && braveApiKey.trim().length > 10) {
+    hits = await queryBraveSearch(query, braveApiKey);
+    if (hits.length < 5) {
+      const more = await queryBraveSearch(relaxedQuery, braveApiKey);
       hits = [...hits, ...more];
     }
   }
@@ -614,24 +325,6 @@ export async function executeFacebookPublicRadar(params: {
       const more = await querySerpApiGoogle(relaxedQuery, serpApiKey);
       hits = [...hits, ...more];
     }
-  }
-
-  // 2. Unauthenticated public web search (only works on unblocked residential/clean VPS IPs)
-  if (hits.length === 0) {
-    const ddg = await queryPublicDuckDuckGo(query);
-    ddgBlocked = ddg.blocked;
-    hits = ddg.hits;
-    if (hits.length === 0 && !ddgBlocked) {
-      const ddg2 = await queryPublicDuckDuckGo(relaxedQuery);
-      ddgBlocked = ddg2.blocked;
-      hits = ddg2.hits;
-    }
-  }
-
-  if (hits.length < 5) {
-    const bing = await queryPublicBing(relaxedQuery);
-    bingDecoyed = bing.decoyed;
-    hits = [...hits, ...bing.hits];
   }
 
   // Deduplicate canonical Facebook Page hits
@@ -680,7 +373,7 @@ export async function executeFacebookPublicRadar(params: {
   let directoryFallbackCount = 0;
   const savedLeads = [];
 
-  // Process direct Facebook SERP hits first
+  // Process official Search API Facebook hits
   for (const c of candidates) {
     let resolvedEmail = c.email;
     let resolvedPhone = c.phone;
@@ -712,6 +405,7 @@ export async function executeFacebookPublicRadar(params: {
       website: c.website,
     });
 
+    const domain = normalizeDomain(c.website);
     const messenger = buildMessengerUrl(c.fbUrl) || undefined;
     const socialMeta: LeadSocialMeta = {
       ...extraSocials,
@@ -728,7 +422,9 @@ export async function executeFacebookPublicRadar(params: {
       let existing = await prisma.marketingLead.findUnique({
         where: { placeId: c.placeId },
       });
-
+      if (!existing && domain) {
+        existing = await prisma.marketingLead.findFirst({ where: { domain } });
+      }
       if (!existing) {
         existing = await prisma.marketingLead.findFirst({
           where: {
@@ -739,9 +435,19 @@ export async function executeFacebookPublicRadar(params: {
       }
 
       if (existing) {
+        const prevMeta = parseSocialMeta(existing.socialLinks);
+        const hasExistingQual = existing.icpScore !== null && existing.icpScore !== undefined;
         const mergedMeta = {
-          ...parseSocialMeta(existing.socialLinks),
+          ...prevMeta,
           ...socialMeta,
+          ...(hasExistingQual
+            ? {
+                icpScore: existing.icpScore ?? prevMeta.icpScore,
+                icpTier: (existing.icpTier as any) || prevMeta.icpTier,
+                matchedProducts: prevMeta.matchedProducts || socialMeta.matchedProducts,
+                qualificationReason: existing.aiSummary || prevMeta.qualificationReason,
+              }
+            : {}),
         };
         const updated = await prisma.marketingLead.update({
           where: { id: existing.id },
@@ -749,6 +455,11 @@ export async function executeFacebookPublicRadar(params: {
             email: resolvedEmail || existing.email,
             phone: resolvedPhone || existing.phone,
             website: c.website || existing.website,
+            domain: domain || existing.domain,
+            icpScore: existing.icpScore ?? icp.icpScore,
+            icpTier: existing.icpTier ?? icp.icpTier,
+            matchedProducts: existing.matchedProducts || JSON.stringify(icp.matchedProducts),
+            aiSummary: existing.aiSummary || icp.qualificationReason,
             socialLinks: JSON.stringify(mergedMeta),
             notes: existing.notes || c.snippet.slice(0, 400),
           },
@@ -762,10 +473,15 @@ export async function executeFacebookPublicRadar(params: {
             region,
             phone: resolvedPhone || '',
             website: c.website || '',
+            domain,
             email: resolvedEmail,
             source: 'FACEBOOK_PUBLIC',
             placeId: c.placeId,
             status: 'PENDING',
+            icpScore: icp.icpScore,
+            icpTier: icp.icpTier,
+            matchedProducts: JSON.stringify(icp.matchedProducts),
+            aiSummary: icp.qualificationReason,
             socialLinks: JSON.stringify(socialMeta),
             notes: c.snippet.slice(0, 400),
           },
@@ -778,55 +494,63 @@ export async function executeFacebookPublicRadar(params: {
     }
   }
 
-  // 3. Automatic Open Directory + Website Facebook Link Rescue when search engine returned 0 Facebook pages
+  // 2. Compliant Open Directory + Website `sameAs` Facebook Link Discovery (when no search key or 0 SERP hits)
   if (candidates.length === 0) {
     try {
-      const openLeads = await searchFreeOpenDirectory({ region, industry });
-      for (const ol of openLeads.slice(0, 15)) {
-        let fbUrl = ol.socialLinks?.facebook || '';
-        let resolvedEmail = ol.email || null;
-        let resolvedPhone = ol.phone || '';
-        let extraSocials: Record<string, string> = { ...(ol.socialLinks || {}) };
+      const openLeads = await searchFreeOpenDirectory({ region, industry, maxLeads: 15 });
+      const enrichSlice = openLeads.filter((ol) => Boolean(ol.website)).slice(0, 10);
 
-        if (enrichEmails && ol.website) {
-          try {
+      if (enrichEmails) {
+        await Promise.allSettled(
+          enrichSlice.map(async (ol) => {
+            if (!ol.website) return;
             const enriched = await enrichLeadWithWebsite(ol.website);
-            if (enriched.email && !resolvedEmail) {
-              resolvedEmail = enriched.email;
+            if (enriched.email && !ol.email) {
+              ol.email = enriched.email;
               enrichedCount++;
             }
-            if (!resolvedPhone && enriched.phone) {
-              resolvedPhone = enriched.phone;
+            if (!ol.phone && enriched.phone) {
+              ol.phone = enriched.phone;
             }
-            if (enriched.socialLinks?.facebook && !fbUrl) {
-              fbUrl = enriched.socialLinks.facebook;
+            if (Object.keys(enriched.socialLinks).length > 0) {
+              ol.socialLinks = {
+                ...(ol.socialLinks || {}),
+                ...enriched.socialLinks,
+              };
             }
-            extraSocials = { ...extraSocials, ...(enriched.socialLinks || {}) };
-          } catch {
-            // non-fatal
-          }
-        }
+          })
+        );
+      }
 
+      for (const ol of openLeads) {
+        const fbUrl = ol.socialLinks?.facebook || '';
         const normFb = normalizeFacebookPageUrl(fbUrl);
         const hasFb = Boolean(normFb.canonicalUrl);
         if (hasFb) fbPagesFound++;
         directoryFallbackCount++;
 
-        const placeId = normFb.placeId || ol.placeId || `dir_${ol.companyName.toLowerCase().slice(0, 30)}`;
+        const domain = ol.domain || normalizeDomain(ol.website);
+        const placeId =
+          normFb.placeId ||
+          ol.placeId ||
+          `dir_${ol.companyName.toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 24)}`;
+
         const icp = computeHeuristicIcpProfile({
           companyName: ol.companyName,
           industry: ol.industry || industry,
-          region,
-          bio: ol.address || '',
-          email: resolvedEmail,
-          phone: resolvedPhone,
+          region: ol.region || region,
+          bio: ol.address || ol.notes || '',
+          email: ol.email,
+          phone: ol.phone,
           website: ol.website,
         });
 
         const socialMeta: LeadSocialMeta = {
-          ...extraSocials,
+          ...(ol.socialLinks || {}),
           ...(normFb.canonicalUrl ? { facebook: normFb.canonicalUrl } : {}),
-          ...(normFb.canonicalUrl ? { messenger: buildMessengerUrl(normFb.canonicalUrl) || undefined } : {}),
+          ...(normFb.canonicalUrl
+            ? { messenger: buildMessengerUrl(normFb.canonicalUrl) || undefined }
+            : {}),
           icpScore: icp.icpScore,
           icpTier: icp.icpTier,
           matchedProducts: icp.matchedProducts,
@@ -835,6 +559,9 @@ export async function executeFacebookPublicRadar(params: {
 
         try {
           let existing = await prisma.marketingLead.findUnique({ where: { placeId } });
+          if (!existing && domain) {
+            existing = await prisma.marketingLead.findFirst({ where: { domain } });
+          }
           if (!existing) {
             existing = await prisma.marketingLead.findFirst({
               where: {
@@ -843,17 +570,34 @@ export async function executeFacebookPublicRadar(params: {
               },
             });
           }
+
           if (existing) {
+            const prevMeta = parseSocialMeta(existing.socialLinks);
+            const hasExistingQual = existing.icpScore !== null && existing.icpScore !== undefined;
+            const mergedMeta = {
+              ...prevMeta,
+              ...socialMeta,
+              ...(hasExistingQual
+                ? {
+                    icpScore: existing.icpScore ?? prevMeta.icpScore,
+                    icpTier: (existing.icpTier as any) || prevMeta.icpTier,
+                    matchedProducts: prevMeta.matchedProducts || socialMeta.matchedProducts,
+                    qualificationReason: existing.aiSummary || prevMeta.qualificationReason,
+                  }
+                : {}),
+            };
             const updated = await prisma.marketingLead.update({
               where: { id: existing.id },
               data: {
-                email: resolvedEmail || existing.email,
-                phone: resolvedPhone || existing.phone,
+                email: ol.email || existing.email,
+                phone: ol.phone || existing.phone,
                 website: ol.website || existing.website,
-                socialLinks: JSON.stringify({
-                  ...parseSocialMeta(existing.socialLinks),
-                  ...socialMeta,
-                }),
+                domain: domain || existing.domain,
+                icpScore: existing.icpScore ?? icp.icpScore,
+                icpTier: existing.icpTier ?? icp.icpTier,
+                matchedProducts: existing.matchedProducts || JSON.stringify(icp.matchedProducts),
+                aiSummary: existing.aiSummary || icp.qualificationReason,
+                socialLinks: JSON.stringify(mergedMeta),
               },
             });
             savedLeads.push(updated);
@@ -864,14 +608,19 @@ export async function executeFacebookPublicRadar(params: {
                 industry: ol.industry || industry,
                 region: ol.region || region,
                 address: ol.address || '',
-                phone: resolvedPhone,
+                phone: ol.phone || '',
                 website: ol.website || '',
-                email: resolvedEmail,
+                domain,
+                email: ol.email || null,
                 source: hasFb ? 'FACEBOOK_PUBLIC' : ol.source || 'OPENSTREETMAP',
                 placeId,
                 status: 'PENDING',
+                icpScore: icp.icpScore,
+                icpTier: icp.icpTier,
+                matchedProducts: JSON.stringify(icp.matchedProducts),
+                aiSummary: icp.qualificationReason,
                 socialLinks: JSON.stringify(socialMeta),
-                notes: ol.notes || '通过开源商业目录自动补位发现（含企业官网/FB 反查）',
+                notes: ol.notes || '通过合规开源商业目录 + 官网 Schema.org/社交链接反查发现',
               },
             });
             savedLeads.push(created);
@@ -882,20 +631,18 @@ export async function executeFacebookPublicRadar(params: {
         }
       }
     } catch (err) {
-      console.warn('[FB Public Radar] Open directory fallback failed:', err);
+      console.warn('[FB Public Radar] Compliant open directory discovery failed:', err);
     }
   }
 
-  const needsKeyOrExtension = candidates.length === 0;
+  const needsKeyOrExtension = !hasOfficialKey && candidates.length === 0;
   let engineNote = '';
   if (candidates.length > 0) {
-    engineNote = `已通过搜索引擎索引直接捕获 ${candidates.length} 个 Facebook 商业主页（新增入库 ${newAdded} 条，官网补全邮箱 ${enrichedCount} 条）。`;
+    engineNote = `已通过官方 Search API 捕获 ${candidates.length} 个 Facebook 商业主页（新增 ${newAdded} 条，官网补全邮箱 ${enrichedCount} 条）。`;
   } else if (savedLeads.length > 0) {
-    engineNote = `公网搜索引擎对无 Key 服务器端请求触发了反爬拦截（${
-      ddgBlocked ? 'DuckDuckGo 返回 202 验证码' : bingDecoyed ? 'Bing 返回泛结果混淆页' : '需要 Google 搜索 API Key'
-    }）；系统已自动切换「开源商业目录 + 官网反查」为您抢救采回 ${savedLeads.length} 家当地目标企业（新增 ${newAdded} 条，含 ${fbPagesFound} 个 FB 主页 / ${enrichedCount} 个官网邮箱）。若需直接批量抓取大量 FB 主页，推荐点击下方「本机 Chrome 免 Key 直采」或填入免费 Serper Key。`;
+    engineNote = `未配置 Serper / SerpApi / Brave 官方 Search Key，系统已自动采用「合规开源目录 + 企业官网 Schema.org sameAs 社交反查」发现 ${savedLeads.length} 家当地目标企业（新增 ${newAdded} 条，反查出 ${fbPagesFound} 个 FB 主页 / ${enrichedCount} 个企业邮箱）。如需直接检索更多 Facebook 公开主页，请填入 Serper / Brave Key 或使用 Chrome 人机协同侧边栏插件。`;
   } else {
-    engineNote = `公网搜索引擎拦截了服务器端无 Key 检索，且当前城市开源目录暂无更多匹配企业。请点击下方「用本机 Chrome 免 Key 直采 Google / FB 搜索页」（0 费用 100% 穿透）或配置免费 Serper Key（2500 次/月免费）。`;
+    engineNote = `当前关键词在合规开源目录暂无更多匹配企业；建议切换简短英文行业词（如 HVAC / Insulation），或填入 Serper / Brave Search API Key 或使用 Chrome 人机协同侧边栏插件。`;
   }
 
   return {
@@ -951,7 +698,7 @@ export async function generateLeadIcebreaker(params: {
       matchedProduct: heuristic.matchedProducts[0],
       channel,
       language,
-      siteUrl: settings.canonicalBaseUrl || 'https://www.armortherm.com',
+      siteUrl: settings.canonicalBaseUrl || 'https://www.688299.xyz',
     }),
   };
 
@@ -1039,7 +786,7 @@ Return STRICT JSON only (no markdown fences):
 
     const data = await response.json();
     const raw = data.choices?.[0]?.message?.content || '{}';
-    const parsed = JSON.parse(raw);
+    const parsed = parseAiJsonSafely(raw);
 
     if (!Array.isArray(parsed.variants) || parsed.variants.length === 0) {
       return fallbackResult;

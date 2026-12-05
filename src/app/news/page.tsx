@@ -1,19 +1,41 @@
 import React from 'react';
 import Link from 'next/link';
 import LazyImage from '@/components/ui/LazyImage';
-import prisma from '@/lib/prisma';
+import { withDbRetry } from '@/lib/prisma';
 import { getAllSettings } from '@/lib/settings';
-import { generateBreadcrumbSchema } from '@/lib/geo-schema';
+import { generateBreadcrumbSchema, generateItemListSchema } from '@/lib/geo-schema';
 import { ArrowRight, Calendar, ChevronRight } from 'lucide-react';
 import { Metadata } from 'next';
 
 export const revalidate = 60;
 
 export async function generateMetadata(): Promise<Metadata> {
+  const settings = await getAllSettings();
+  const baseUrl = settings.canonicalBaseUrl.replace(/\/+$/, '');
+  const title = 'Technical Whitepapers & Thermal Engineering Insights';
+  const description =
+    'Explore engineering analysis, heat loss calculations, ASTM/EN standards, and insulation case studies by ArmorTherm thermal specialists.';
+
   return {
-    title: 'Technical Whitepapers & Thermal Engineering Insights',
-    description:
-      'Explore engineering analysis, heat loss calculations, ASTM/EN standards, and insulation case studies by ArmorTherm thermal specialists.',
+    title,
+    description,
+    alternates: {
+      canonical: '/news',
+    },
+    openGraph: {
+      title,
+      description,
+      url: `${baseUrl}/news`,
+      siteName: settings.companyName,
+      type: 'website',
+      images: [`${baseUrl}/images/og-cover.jpg`],
+    },
+    twitter: {
+      card: 'summary_large_image',
+      title,
+      description,
+      images: [`${baseUrl}/images/og-cover.jpg`],
+    },
   };
 }
 
@@ -30,10 +52,12 @@ export default async function NewsPage({
     where.category = searchParams.category;
   }
 
-  const articles = await prisma.article.findMany({
-    where,
-    orderBy: { publishedAt: 'desc' },
-  });
+  const articles = await withDbRetry((db) =>
+    db.article.findMany({
+      where,
+      orderBy: { publishedAt: 'desc' },
+    })
+  ).catch(() => []);
 
   const categories = ['Technical Guide', 'Case Studies', 'Industry Insights', 'Standards & Testing'];
 
@@ -45,11 +69,27 @@ export default async function NewsPage({
     baseUrl
   );
 
+  const itemListSchema = generateItemListSchema(
+    articles.map((a) => ({
+      name: a.title,
+      url: `/news/${a.slug}`,
+      image: a.coverImage,
+      description: a.summary,
+    })),
+    baseUrl,
+    'ArmorTherm Thermal & Acoustic Engineering Whitepapers',
+    '/news'
+  );
+
   return (
     <div className="pb-24 space-y-10">
       <script
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: JSON.stringify(breadcrumbs) }}
+      />
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(itemListSchema) }}
       />
 
       <section className="bg-surface border-b border-rule bg-arch-grid">

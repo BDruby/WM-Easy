@@ -19,6 +19,7 @@ import {
 } from 'lucide-react';
 import { useAdminI18n } from '@/lib/admin-i18n';
 import MediaPickerModal from '@/components/admin/MediaPickerModal';
+import { parseProductSpecs } from '@/lib/specs';
 
 export default function EditProductPage() {
   const router = useRouter();
@@ -98,13 +99,8 @@ export default function EditProductPage() {
             }
             setFeatures(feats.length > 0 ? feats : ['']);
 
-            // Parse specs
-            let sps: Array<{ label: string; value: string }> = [];
-            if (Array.isArray(p.specs)) {
-              sps = p.specs;
-            } else if (typeof p.specs === 'string') {
-              try { sps = JSON.parse(p.specs); } catch (e) { sps = []; }
-            }
+            // Parse specs (supports both Array and Record<string, string> objects)
+            const sps = parseProductSpecs(p.specs);
             setSpecs(sps.length > 0 ? sps : [{ label: '', value: '' }]);
           }
         })

@@ -2,6 +2,7 @@
 
 import React, { useState } from 'react';
 import Link from 'next/link';
+import Image from 'next/image';
 import { ZoomIn } from 'lucide-react';
 import LazyImage from '@/components/ui/LazyImage';
 import ImageLightbox, { LightboxImageItem } from '@/components/ui/ImageLightbox';
@@ -75,7 +76,7 @@ export function ProductDetailGallery({
 }: ProductDetailGalleryProps) {
   const validImages = images.filter((img) => Boolean(img && img.trim()));
   const gallery =
-    validImages.length > 0 ? validImages : ['/images/products/glass-wool-blanket.svg'];
+    validImages.length > 0 ? validImages : ['/images/products/glass-wool-blanket.webp'];
 
   const [activeIdx, setActiveIdx] = useState(0);
   const [lightboxIdx, setLightboxIdx] = useState<number | null>(null);
@@ -122,8 +123,13 @@ export function ProductDetailGallery({
                   : 'border-rule hover:border-ink/50'
               }`}
             >
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={img} alt={`${productName} ${idx + 1}`} className="w-full h-full object-contain p-1" />
+              <Image
+                src={img}
+                alt={`${productName} view ${idx + 1}`}
+                width={56}
+                height={56}
+                className="w-full h-full object-contain p-1"
+              />
             </button>
           ))}
         </div>

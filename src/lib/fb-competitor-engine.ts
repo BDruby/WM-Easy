@@ -14,12 +14,12 @@
 
 import prisma from './prisma';
 import { getAllSettings } from './settings';
+import { parseAiJsonSafely } from './ai';
 import {
   buildMessengerUrl,
   normalizeFacebookPageUrl,
   parseSocialMeta,
-  queryPublicBing,
-  queryPublicDuckDuckGo,
+  queryBraveSearch,
   querySerpApiGoogle,
   querySerperGoogle,
   LeadSocialMeta,
@@ -187,19 +187,10 @@ const PRODUCT_LINE_TERMS: Record<ProductLineKey, string> = {
   valve_jacket: '"insulation jacket" OR "removable insulation" OR "valve insulation"',
 };
 
-function stripHtml(html: string): string {
-  return html
-    .replace(/<[^>]+>/g, ' ')
-    .replace(/&amp;/g, '&')
-    .replace(/&quot;/g, '"')
-    .replace(/&#39;/g, "'")
-    .replace(/&nbsp;/g, ' ')
-    .replace(/\s+/g, ' ')
-    .trim();
-}
-
 /**
- * Discover curated global benchmarks + live regional competitor Facebook pages.
+ * Discover curated global benchmarks + regional competitor Facebook pages
+ * via official Search APIs (Serper / Brave / SerpApi) when configured, or existing
+ * compliant DB leads with Facebook links.
  */
 export async function discoverCompetitorPages(params: {
   productLine: ProductLineKey;
@@ -217,7 +208,7 @@ export async function discoverCompetitorPages(params: {
     return true;
   });
 
-  // 2. Discover regional active peers via Serper/SerpApi or unblocked public search index
+  // 2. Discover regional active peers via official Search APIs (Serper / Brave / SerpApi)
   const term = customKeyword.trim() || PRODUCT_LINE_TERMS[productLine] || PRODUCT_LINE_TERMS.all;
   const cleanCity = region.split(',')[0].replace(/["']/g, '').trim();
   const regionPart = cleanCity ? ` "${cleanCity}"` : '';
@@ -228,7 +219,7 @@ export async function discoverCompetitorPages(params: {
 
   try {
     const dbKeys = await prisma.setting.findMany({
-      where: { key: { in: ['serper_api_key', 'serpapi_key'] } },
+      where: { key: { in: ['serper_api_key', 'serpapi_key', 'brave_search_api_key'] } },
     });
     const keyMap: Record<string, string> = {};
     for (const k of dbKeys) keyMap[k.key] = k.value;
@@ -237,16 +228,11 @@ export async function discoverCompetitorPages(params: {
     if (keyMap.serper_api_key) {
       hits = await querySerperGoogle(query, keyMap.serper_api_key);
     }
+    if (hits.length === 0 && keyMap.brave_search_api_key) {
+      hits = await queryBraveSearch(query, keyMap.brave_search_api_key);
+    }
     if (hits.length === 0 && keyMap.serpapi_key) {
       hits = await querySerpApiGoogle(query, keyMap.serpapi_key);
-    }
-    if (hits.length === 0) {
-      const ddg = await queryPublicDuckDuckGo(query);
-      hits = ddg.hits;
-    }
-    if (hits.length === 0) {
-      const bing = await queryPublicBing(query);
-      hits = bing.hits;
     }
 
     for (const hit of hits) {
@@ -271,12 +257,12 @@ export async function discoverCompetitorPages(params: {
         regions: region.trim() || 'Global',
         whyTarget: hit.snippet
           ? hit.snippet.slice(0, 120)
-          : '公网雷达发现的区域保温/暖通同行商业主页，建议打开其热门产品贴查看评论区。',
+          : '官方搜索 API 发现的区域保温/暖通同行商业主页，建议打开其热门产品贴查看评论区。',
         watchKeywords: ['price', 'quote', 'catalog', 'WhatsApp', 'interested', 'DM'],
       });
     }
   } catch (err) {
-    console.warn('[Competitor Radar] Public discovery warning:', err);
+    console.warn('[Competitor Radar] Official discovery warning:', err);
   }
 
   return {
@@ -476,7 +462,7 @@ Return STRICT JSON only:
 
     if (!resp.ok) throw new Error(`LLM HTTP ${resp.status}`);
     const data = await resp.json();
-    const parsed = JSON.parse(data.choices?.[0]?.message?.content || '{}');
+    const parsed = parseAiJsonSafely(data.choices?.[0]?.message?.content || '{}');
     const results: any[] = Array.isArray(parsed.results) ? parsed.results : [];
 
     const byIndex = new Map<number, any>();
@@ -487,7 +473,11 @@ Return STRICT JSON only:
     const merged = fallbackAnalyzed.map((base, idx) => {
       const ai = byIndex.get(idx);
       if (!ai) return base;
-      const score = Math.max(0, Math.min(100, Number(ai.intentScore) || base.intentScore));
+      const rawAiScore = Number(ai.intentScore);
+      const score = Math.max(
+        0,
+        Math.min(100, Number.isFinite(rawAiScore) ? rawAiScore : base.intentScore)
+      );
       const validTypes = new Set([
         'PRICE_INQUIRY',
         'CATALOG_SAMPLE',
@@ -577,7 +567,8 @@ export async function batchImportCommentLeads(params: {
 
     const cleanEmail = sanitizeEmail(item.email || '') || null;
     const cleanPhone = (item.phone || item.whatsapp || '').trim();
-    const score = Math.max(0, Math.min(100, Number(item.intentScore) || 75));
+    const rawItemScore = Number(item.intentScore);
+    const score = Math.max(0, Math.min(100, Number.isFinite(rawItemScore) ? rawItemScore : 75));
     const icpTier: 'HIGH' | 'MEDIUM' | 'LOW' = score >= 75 ? 'HIGH' : score >= 55 ? 'MEDIUM' : 'LOW';
 
     const meta: LeadSocialMeta & {
@@ -625,6 +616,10 @@ export async function batchImportCommentLeads(params: {
           data: {
             email: cleanEmail || existing.email,
             phone: cleanPhone || existing.phone,
+            icpScore: score,
+            icpTier,
+            matchedProducts: item.matchedProduct ? JSON.stringify([item.matchedProduct]) : existing.matchedProducts,
+            aiSummary: item.extractedNeed || existing.aiSummary,
             socialLinks: JSON.stringify(mergedMeta),
             notes: notesText || existing.notes,
           },
@@ -643,6 +638,10 @@ export async function batchImportCommentLeads(params: {
             source: resolvedSource,
             placeId: dedupePlaceId,
             status: 'PENDING',
+            icpScore: score,
+            icpTier,
+            matchedProducts: item.matchedProduct ? JSON.stringify([item.matchedProduct]) : null,
+            aiSummary: item.extractedNeed || `Captured from ${competitorName} comment section`,
             socialLinks: JSON.stringify(meta),
             notes: notesText,
           },

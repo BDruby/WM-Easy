@@ -7,11 +7,35 @@ import ContainerCalculatorClient from '@/components/tools/ContainerCalculatorCli
 
 export const revalidate = 60;
 
-export const metadata: Metadata = {
-  title: '40HQ Vacuum-Compressed Container Loading & Freight Savings Calculator',
-  description:
-    'Calculate exact 40HQ and 20GP container loading capacity for vacuum-compressed Class A1 glass wool rolls, Class 0 elastomeric rubber foam, HVAC pipe tubes, and NRC 0.95 acoustic panels. Claim a free physical sample swatch box.',
-};
+export async function generateMetadata(): Promise<Metadata> {
+  const settings = await getAllSettings();
+  const baseUrl = settings.canonicalBaseUrl.replace(/\/+$/, '');
+  const title = '40HQ Vacuum-Compressed Container Loading & Freight Savings Calculator';
+  const description =
+    'Calculate exact 40HQ and 20GP container loading capacity for vacuum-compressed Class A1 glass wool rolls, Class 0 elastomeric rubber foam, HVAC pipe tubes, and NRC 0.95 acoustic panels. Claim a free physical sample swatch box.';
+
+  return {
+    title,
+    description,
+    alternates: {
+      canonical: '/tools/container-calculator',
+    },
+    openGraph: {
+      title,
+      description,
+      url: `${baseUrl}/tools/container-calculator`,
+      siteName: settings.companyName,
+      type: 'website',
+      images: [`${baseUrl}/images/og-cover.jpg`],
+    },
+    twitter: {
+      card: 'summary_large_image',
+      title,
+      description,
+      images: [`${baseUrl}/images/og-cover.jpg`],
+    },
+  };
+}
 
 export default async function ContainerCalculatorPage() {
   const settings = await getAllSettings();

@@ -13,7 +13,54 @@ export interface GeneratedArticleResult {
   faqs: Array<{ question: string; answer: string }>;
 }
 
-function parseAiJsonSafely(rawText: string): any {
+function extractFirstBalancedJson(text: string): string | null {
+  let start = -1;
+  for (let i = 0; i < text.length; i++) {
+    if (text[i] === '{' || text[i] === '[') {
+      start = i;
+      break;
+    }
+  }
+  if (start === -1) return null;
+
+  const stack: string[] = [];
+  let inString = false;
+  let escaped = false;
+
+  for (let i = start; i < text.length; i++) {
+    const ch = text[i];
+    if (inString) {
+      if (escaped) {
+        escaped = false;
+      } else if (ch === '\\') {
+        escaped = true;
+      } else if (ch === '"') {
+        inString = false;
+      }
+      continue;
+    }
+
+    if (ch === '"') {
+      inString = true;
+    } else if (ch === '{') {
+      stack.push('}');
+    } else if (ch === '[') {
+      stack.push(']');
+    } else if (ch === '}' || ch === ']') {
+      if (stack.length === 0 || stack[stack.length - 1] !== ch) {
+        return null;
+      }
+      stack.pop();
+      if (stack.length === 0) {
+        return text.slice(start, i + 1);
+      }
+    }
+  }
+
+  return null;
+}
+
+export function parseAiJsonSafely(rawText: string): any {
   const trimmed = (rawText || '').trim();
   if (!trimmed) {
     throw new Error('Empty response from AI model');
@@ -21,21 +68,35 @@ function parseAiJsonSafely(rawText: string): any {
   if (trimmed.startsWith('<!DOCTYPE') || trimmed.startsWith('<html')) {
     throw new Error('AI API endpoint returned an HTML page instead of JSON (check OpenAI Base URL or proxy timeout)');
   }
-  // Strip ```json ... ``` fences if present
-  const cleaned = trimmed
-    .replace(/^```(?:json)?\s*/i, '')
-    .replace(/\s*```$/i, '')
-    .trim();
-  try {
-    return JSON.parse(cleaned);
-  } catch {
-    const start = cleaned.indexOf('{');
-    const end = cleaned.lastIndexOf('}');
-    if (start !== -1 && end > start) {
-      return JSON.parse(cleaned.slice(start, end + 1));
+
+  const candidates: string[] = [];
+
+  // 1. Extract fenced ```json ... ``` or ``` ... ``` block first (even with surrounding commentary)
+  const fenceRegex = /```(?:json)?\s*([\s\S]*?)```/gi;
+  let fenceMatch;
+  while ((fenceMatch = fenceRegex.exec(trimmed)) !== null) {
+    const inner = (fenceMatch[1] || '').trim();
+    if (inner) {
+      candidates.push(inner);
+      const balancedInFence = extractFirstBalancedJson(inner);
+      if (balancedInFence) candidates.push(balancedInFence);
     }
-    throw new Error('AI returned non-JSON content');
   }
+
+  // 2. Try raw trimmed text and first balanced JSON object/array in raw text
+  candidates.push(trimmed);
+  const balancedRaw = extractFirstBalancedJson(trimmed);
+  if (balancedRaw) candidates.push(balancedRaw);
+
+  for (const candidate of candidates) {
+    try {
+      return JSON.parse(candidate);
+    } catch {
+      // try next candidate
+    }
+  }
+
+  throw new Error('AI returned non-JSON content');
 }
 
 export async function generateSeoArticle(params: {
@@ -258,6 +319,55 @@ export interface ProductAiResult {
   metaDescription: string;
 }
 
+function buildOfflineProductAiContent(name: string, categoryName?: string): ProductAiResult {
+  return {
+    subtitle: `High-Performance ${name} for Industrial Thermal Efficiency`,
+    summary: `Engineered by ArmorTherm, ${name} delivers ultra-low thermal conductivity, Class A1 fire resistance, and superior durability across extreme operating temperatures.`,
+    description: `### Engineered Excellence in Thermal Insulation\n\nArmorTherm **${name}** is manufactured using advanced centrifugal fiber spinning and nano-porous matrix technology. Designed specifically for demanding industrial piping, steam systems, HVAC ductwork, and power generation facilities, it minimizes heat loss while ensuring maximum operational safety.\n\n### Key Benefits & Applications\n\n- **Energy Conservation**: Reduces surface heat dissipation by up to 85% compared to bare or degraded cladding.\n- **Personnel Protection**: Maintains safe touch temperatures per OSHA / ASTM C1055 guidelines.\n- **Moisture Resistance**: Closed-cell hydrophobic matrix prevents corrosion under insulation (CUI).\n- **Easy Fabrication & Installation**: Flexible roll or jacket design allows rapid tailoring without specialized tooling.`,
+    features: [
+      `Thermal Conductivity as low as 0.020 W/(m·K) across wide operating ranges`,
+      `Class A1 / Class 0 non-combustible fire performance per EN 13501-1 & ASTM E84`,
+      `Hydrophobic treatment repels moisture, eliminating Corrosion Under Insulation (CUI)`,
+      `Custom thickness, density, and facing foil options available for OEM export`
+    ],
+    specs: [
+      { key: 'Operating Temperature', value: '-60°C to 750°C' },
+      { key: 'Thermal Conductivity', value: '0.020 - 0.028 W/(m·K) @ 25°C' },
+      { key: 'Density Range', value: '32 - 120 kg/m³' },
+      { key: 'Fire Rating', value: 'Class A1 Non-Combustible (ASTM E84 / EN 13501)' },
+      { key: 'Moisture Absorption', value: '< 0.5% by volume (ASTM C1511)' },
+      { key: 'Facing Lamination', value: 'Alu-foil FSK, Fiberglass Scrim, or Silicone Cloth' },
+      { key: 'Standard Dimensions', value: 'Rolls: 1.2m × 10m / 20m, Thickness: 25 - 100mm' },
+      { key: 'Certifications', value: 'ISO 9001:2015, CE, RoHS, ASTM C547' }
+    ],
+    tags: [name, categoryName || 'Insulation', 'Energy Efficiency', 'ASTM C547', 'Export Quality'],
+    metaTitle: `${name} Manufacturer & Supplier | ArmorTherm`,
+    metaKeywords: `${name}, thermal insulation, industrial insulation, OEM supplier, ASTM compliant`,
+    metaDescription: `Buy high-temperature ${name} direct from ArmorTherm factory. Ultra-low thermal conductivity, Class A1 fire rating, and custom OEM dimensions.`
+  };
+}
+
+function buildOfflineFaqAiSchema(topic: string): Array<{ question: string; answer: string }> {
+  return [
+    {
+      question: `What makes ArmorTherm ${topic} superior to standard commercial insulation?`,
+      answer: `ArmorTherm utilizes high-density continuous fibers and hydrophobic nano-aerogel composites that provide up to 40% better thermal resistance per unit thickness, reducing total weight and cladding costs.`
+    },
+    {
+      question: `How does ${topic} perform under extreme thermal cycling and moisture conditions?`,
+      answer: `With water repellency exceeding 99% (ASTM C1511) and zero organic binder burnout, it maintains dimensional integrity and insulation value without settling or degradation.`
+    },
+    {
+      question: `What certifications and fire safety ratings are provided?`,
+      answer: `All products are certified Class A1 non-combustible per EN 13501-1 and flame spread index < 25 per ASTM E84, accompanied by comprehensive factory batch test reports.`
+    },
+    {
+      question: `What is the estimated delivery time and custom fabrication capability?`,
+      answer: `Standard catalog sizes ship within 7–14 days. Custom 3D CAD fabricated jackets and OEM dimensional rolls are produced within 2–3 weeks with global container sea-freight packing.`
+    }
+  ];
+}
+
 export async function generateProductAiContent(name: string, categoryName?: string): Promise<ProductAiResult> {
   const settings = await getAllSettings();
   const apiKey = settings.openaiApiKey;
@@ -295,36 +405,15 @@ Schema:
 }`;
 
   if (!apiKey) {
-    return {
-      subtitle: `High-Performance ${name} for Industrial Thermal Efficiency`,
-      summary: `Engineered by ArmorTherm, ${name} delivers ultra-low thermal conductivity, Class A1 fire resistance, and superior durability across extreme operating temperatures.`,
-      description: `### Engineered Excellence in Thermal Insulation\n\nArmorTherm **${name}** is manufactured using advanced centrifugal fiber spinning and nano-porous matrix technology. Designed specifically for demanding industrial piping, steam systems, HVAC ductwork, and power generation facilities, it minimizes heat loss while ensuring maximum operational safety.\n\n### Key Benefits & Applications\n\n- **Energy Conservation**: Reduces surface heat dissipation by up to 85% compared to bare or degraded cladding.\n- **Personnel Protection**: Maintains safe touch temperatures per OSHA / ASTM C1055 guidelines.\n- **Moisture Resistance**: Closed-cell hydrophobic matrix prevents corrosion under insulation (CUI).\n- **Easy Fabrication & Installation**: Flexible roll or jacket design allows rapid tailoring without specialized tooling.`,
-      features: [
-        `Thermal Conductivity as low as 0.020 W/(m·K) across wide operating ranges`,
-        `Class A1 / Class 0 non-combustible fire performance per EN 13501-1 & ASTM E84`,
-        `Hydrophobic treatment repels moisture, eliminating Corrosion Under Insulation (CUI)`,
-        `Custom thickness, density, and facing foil options available for OEM export`
-      ],
-      specs: [
-        { key: 'Operating Temperature', value: '-60°C to 750°C' },
-        { key: 'Thermal Conductivity', value: '0.020 - 0.028 W/(m·K) @ 25°C' },
-        { key: 'Density Range', value: '32 - 120 kg/m³' },
-        { key: 'Fire Rating', value: 'Class A1 Non-Combustible (ASTM E84 / EN 13501)' },
-        { key: 'Moisture Absorption', value: '< 0.5% by volume (ASTM C1511)' },
-        { key: 'Facing Lamination', value: 'Alu-foil FSK, Fiberglass Scrim, or Silicone Cloth' },
-        { key: 'Standard Dimensions', value: 'Rolls: 1.2m × 10m / 20m, Thickness: 25 - 100mm' },
-        { key: 'Certifications', value: 'ISO 9001:2015, CE, RoHS, ASTM C547' }
-      ],
-      tags: [name, categoryName || 'Insulation', 'Energy Efficiency', 'ASTM C547', 'Export Quality'],
-      metaTitle: `${name} Manufacturer & Supplier | ArmorTherm`,
-      metaKeywords: `${name}, thermal insulation, industrial insulation, OEM supplier, ASTM compliant`,
-      metaDescription: `Buy high-temperature ${name} direct from ArmorTherm factory. Ultra-low thermal conductivity, Class A1 fire rating, and custom OEM dimensions.`
-    };
+    return buildOfflineProductAiContent(name, categoryName);
   }
 
   try {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 30000);
     const res = await fetch(`${baseUrl}/chat/completions`, {
       method: 'POST',
+      signal: controller.signal,
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${apiKey}` },
       body: JSON.stringify({
         model: model,
@@ -336,12 +425,25 @@ Schema:
         response_format: { type: 'json_object' }
       })
     });
+    clearTimeout(timer);
     if (!res.ok) throw new Error(`API error: ${res.status}`);
     const data = await res.json();
-    return JSON.parse(data.choices?.[0]?.message?.content || '{}');
+    const parsed = parseAiJsonSafely(data.choices?.[0]?.message?.content || '{}');
+    const fallback = buildOfflineProductAiContent(name, categoryName);
+    return {
+      subtitle: parsed.subtitle || fallback.subtitle,
+      summary: parsed.summary || fallback.summary,
+      description: parsed.description || fallback.description,
+      features: Array.isArray(parsed.features) && parsed.features.length > 0 ? parsed.features : fallback.features,
+      specs: Array.isArray(parsed.specs) && parsed.specs.length > 0 ? parsed.specs : fallback.specs,
+      tags: Array.isArray(parsed.tags) && parsed.tags.length > 0 ? parsed.tags : fallback.tags,
+      metaTitle: parsed.metaTitle || fallback.metaTitle,
+      metaKeywords: parsed.metaKeywords || fallback.metaKeywords,
+      metaDescription: parsed.metaDescription || fallback.metaDescription,
+    };
   } catch (err) {
     console.error('generateProductAiContent fallback:', err);
-    return generateProductAiContent(name, categoryName); // fallback to offline blueprint
+    return buildOfflineProductAiContent(name, categoryName);
   }
 }
 
@@ -364,29 +466,15 @@ Format strictly as JSON:
 }`;
 
   if (!apiKey) {
-    return [
-      {
-        question: `What makes ArmorTherm ${topic} superior to standard commercial insulation?`,
-        answer: `ArmorTherm utilizes high-density continuous fibers and hydrophobic nano-aerogel composites that provide up to 40% better thermal resistance per unit thickness, reducing total weight and cladding costs.`
-      },
-      {
-        question: `How does ${topic} perform under extreme thermal cycling and moisture conditions?`,
-        answer: `With water repellency exceeding 99% (ASTM C1511) and zero organic binder burnout, it maintains dimensional integrity and insulation value without settling or degradation.`
-      },
-      {
-        question: `What certifications and fire safety ratings are provided?`,
-        answer: `All products are certified Class A1 non-combustible per EN 13501-1 and flame spread index < 25 per ASTM E84, accompanied by comprehensive factory batch test reports.`
-      },
-      {
-        question: `What is the estimated delivery time and custom fabrication capability?`,
-        answer: `Standard catalog sizes ship within 7–14 days. Custom 3D CAD fabricated jackets and OEM dimensional rolls are produced within 2–3 weeks with global container sea-freight packing.`
-      }
-    ];
+    return buildOfflineFaqAiSchema(topic);
   }
 
   try {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 30000);
     const res = await fetch(`${baseUrl}/chat/completions`, {
       method: 'POST',
+      signal: controller.signal,
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${apiKey}` },
       body: JSON.stringify({
         model: model,
@@ -398,13 +486,14 @@ Format strictly as JSON:
         response_format: { type: 'json_object' }
       })
     });
+    clearTimeout(timer);
     if (!res.ok) throw new Error(`API error: ${res.status}`);
     const data = await res.json();
-    const parsed = JSON.parse(data.choices?.[0]?.message?.content || '{}');
-    return parsed.faqs || [];
+    const parsed = parseAiJsonSafely(data.choices?.[0]?.message?.content || '{}');
+    return Array.isArray(parsed.faqs) && parsed.faqs.length > 0 ? parsed.faqs : buildOfflineFaqAiSchema(topic);
   } catch (e) {
     console.error('generateFaqAiSchema fallback:', e);
-    return generateFaqAiSchema(topic, context);
+    return buildOfflineFaqAiSchema(topic);
   }
 }
 

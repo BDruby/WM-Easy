@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import prisma from '@/lib/prisma';
 import { getAdminSession } from '@/lib/auth';
+import { notifyIndexNow } from '@/lib/seo-indexing';
 
 export async function GET(req: NextRequest, { params }: { params: { id: string } }) {
   try {
@@ -49,6 +50,10 @@ export async function PUT(req: NextRequest, { params }: { params: { id: string }
       where: { id },
       data: updateData,
     });
+
+    if (updated.isPublished) {
+      notifyIndexNow([`/news/${updated.slug}`, '/news', '/sitemap.xml']).catch(() => {});
+    }
 
     return NextResponse.json({ success: true, article: updated });
   } catch (error: any) {

@@ -3,17 +3,39 @@ import Link from 'next/link';
 import { ProductCardImage } from '@/components/ui/ProductImageTrigger';
 import { withDbRetry } from '@/lib/prisma';
 import { getAllSettings } from '@/lib/settings';
-import { generateBreadcrumbSchema } from '@/lib/geo-schema';
+import { generateBreadcrumbSchema, generateItemListSchema } from '@/lib/geo-schema';
 import { CheckCircle2, Search, ChevronRight, SlidersHorizontal } from 'lucide-react';
 import { Metadata } from 'next';
 
 export const revalidate = 60;
 
 export async function generateMetadata(): Promise<Metadata> {
+  const settings = await getAllSettings();
+  const baseUrl = settings.canonicalBaseUrl.replace(/\/+$/, '');
+  const title = 'Industrial Thermal & Acoustic Insulation Products Catalog';
+  const description =
+    'Explore ArmorTherm factory-direct catalog of Euroclass A1 glass wool, BS 476 Class 0 closed-cell elastomeric rubber foam, 1200°C basalt rock wool, Class B1 XPS boards, acoustic panels, and removable valve insulation jackets.';
+
   return {
-    title: 'Industrial Thermal & Acoustic Insulation Products Catalog',
-    description:
-      'Explore ArmorTherm factory-direct catalog of Euroclass A1 glass wool, BS 476 Class 0 closed-cell elastomeric rubber foam, acoustic soundproofing panels, and removable valve insulation jackets.',
+    title,
+    description,
+    alternates: {
+      canonical: '/products',
+    },
+    openGraph: {
+      title,
+      description,
+      url: `${baseUrl}/products`,
+      siteName: settings.companyName,
+      type: 'website',
+      images: [`${baseUrl}/images/og-cover.jpg`],
+    },
+    twitter: {
+      card: 'summary_large_image',
+      title,
+      description,
+      images: [`${baseUrl}/images/og-cover.jpg`],
+    },
   };
 }
 
@@ -60,11 +82,27 @@ export default async function ProductsPage({
     baseUrl
   );
 
+  const itemListSchema = generateItemListSchema(
+    products.map((p) => ({
+      name: p.name,
+      url: `/products/${p.slug}`,
+      image: p.coverImage,
+      description: p.summary,
+    })),
+    baseUrl,
+    'ArmorTherm Industrial Thermal & Acoustic Insulation Products Catalog',
+    '/products'
+  );
+
   return (
     <div className="pb-24 space-y-10">
       <script
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: JSON.stringify(breadcrumbs) }}
+      />
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(itemListSchema) }}
       />
 
       {/* Architectural Page Header */}
@@ -186,7 +224,7 @@ export default async function ProductsPage({
                   <div>
                     <ProductCardImage
                       href={`/products/${product.slug}`}
-                      src={product.coverImage || '/images/products/glass-wool-blanket.svg'}
+                      src={product.coverImage || '/images/products/glass-wool-blanket.webp'}
                       alt={product.name}
                       title={product.name}
                       subtitle={

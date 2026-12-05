@@ -23,6 +23,7 @@ export async function POST(req: NextRequest) {
       extraKeywords = '',
       serpApiKey,
       serperApiKey,
+      braveApiKey,
     } = body;
 
     if (!region || !industry) {
@@ -35,7 +36,7 @@ export async function POST(req: NextRequest) {
     // Read configured keys from DB Settings as defaults
     const dbKeys = await prisma.setting.findMany({
       where: {
-        key: { in: ['serpapi_key', 'serper_api_key', 'google_places_api_key'] },
+        key: { in: ['serpapi_key', 'serper_api_key', 'google_places_api_key', 'brave_search_api_key'] },
       },
     });
     const keyMap: Record<string, string> = {};
@@ -43,10 +44,19 @@ export async function POST(req: NextRequest) {
       if (row.value) keyMap[row.key] = row.value.trim();
     }
 
-    // Persist newly supplied Serper / SerpApi / Google Places key if user entered one in UI
+    // Persist newly supplied Serper / SerpApi / Brave / Google Places key if user entered one in UI
     const rawSearchKey = String(serperApiKey || serpApiKey || '').trim();
     let resolvedSerperKey = String(serperApiKey || keyMap.serper_api_key || '').trim();
     let resolvedSerpKey = String(serpApiKey || keyMap.serpapi_key || '').trim();
+    const resolvedBraveKey = String(braveApiKey || keyMap.brave_search_api_key || '').trim();
+
+    if (braveApiKey && String(braveApiKey).trim().length > 10) {
+      await prisma.setting.upsert({
+        where: { key: 'brave_search_api_key' },
+        update: { value: String(braveApiKey).trim() },
+        create: { key: 'brave_search_api_key', value: String(braveApiKey).trim() },
+      });
+    }
 
     // Auto-detect Serper vs SerpApi if pasted in unified key box (SerpApi keys are 64-hex, Serper keys ~40-char hex/alphanum)
     if (rawSearchKey && !serperApiKey) {
@@ -67,7 +77,7 @@ export async function POST(req: NextRequest) {
       }
     }
 
-    // Engine D: Facebook Public Business Page Radar
+    // Engine D: Compliant Facebook & B2B Public Discovery Radar
     if (mode === 'facebook_public') {
       const result = await executeFacebookPublicRadar({
         region: region.trim(),
@@ -75,6 +85,7 @@ export async function POST(req: NextRequest) {
         extraKeywords: String(extraKeywords || '').trim(),
         serpApiKey: resolvedSerpKey || undefined,
         serperApiKey: resolvedSerperKey || undefined,
+        braveApiKey: resolvedBraveKey || undefined,
         enrichEmails: Boolean(enrichEmails),
       });
 
@@ -83,13 +94,13 @@ export async function POST(req: NextRequest) {
         mode: 'facebook_public',
         message:
           result.engineNote ||
-          `Facebook 公网雷达扫描完成：发现 ${result.totalFound} 家目标线索（含 ${result.fbPagesFound} 个 FB 主页），新增入库 ${result.newAdded} 条，官网补全邮箱 ${result.enrichedCount} 条。`,
+          `合规雷达扫描完成：发现 ${result.totalFound} 家目标线索（含 ${result.fbPagesFound} 个 FB 主页），新增入库 ${result.newAdded} 条，官网补全邮箱 ${result.enrichedCount} 条。`,
         ...result,
       });
     }
 
-    // Places / Multi-Source Open Directory Engine
-    let resolvedPlacesKey = String(apiKey || keyMap.google_places_api_key || '').trim();
+    // Places / Compliant Multi-Source Open Directory Engine
+    const resolvedPlacesKey = String(apiKey || keyMap.google_places_api_key || '').trim();
     if (apiKey && String(apiKey).trim().length > 10) {
       await prisma.setting.upsert({
         where: { key: 'google_places_api_key' },
@@ -103,6 +114,8 @@ export async function POST(req: NextRequest) {
       industry: industry.trim(),
       apiKey: resolvedPlacesKey || undefined,
       serperApiKey: resolvedSerperKey || undefined,
+      serpApiKey: resolvedSerpKey || undefined,
+      braveApiKey: resolvedBraveKey || undefined,
       enrichEmails: Boolean(enrichEmails),
     });
 
@@ -110,8 +123,8 @@ export async function POST(req: NextRequest) {
       success: true,
       message:
         result.totalFound > 0
-          ? `全球目录采集完成：共发现 ${result.totalFound} 家工程/建材企业，新增入库 ${result.newAdded} 条，官网补全企业邮箱 ${result.enrichedCount} 条。`
-          : '当前筛选词在免费开源目录暂未命中新公司，建议改用智能行业词库中的英文短词（如 HVAC / Insulation）或配置 Google Places / Serper Key 获取更全地图结果。',
+          ? `合规多源目录采集完成（${result.sourcesUsed.join(', ') || 'OPEN_DIRECTORY'}）：共发现 ${result.totalFound} 家去重企业，新增入库 ${result.newAdded} 条，官网补全邮箱 ${result.enrichedCount} 条，AI ICP 评分 ${result.qualifiedCount} 条。`
+          : '当前筛选词在合规开放目录暂未命中新公司，建议改用英文短词（如 HVAC / Insulation）或配置 Google Places / Serper / Brave Key 获取更全地图结果。',
       ...result,
     });
   } catch (error: any) {

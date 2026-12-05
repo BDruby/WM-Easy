@@ -33,7 +33,12 @@ import {
   UserPlus,
   Inbox,
   Zap,
-  ArrowRight
+  ArrowRight,
+  CalendarClock,
+  Play,
+  Pause,
+  Plus,
+  ShieldCheck
 } from 'lucide-react';
 import LeadIcebreakerModal from '@/components/admin/LeadIcebreakerModal';
 import FbCopilotConfigCard from '@/components/admin/FbCopilotConfigCard';
@@ -49,6 +54,7 @@ interface Lead {
   address: string | null;
   phone: string | null;
   website: string | null;
+  domain?: string | null;
   email: string | null;
   rating: number | null;
   reviewCount: number | null;
@@ -56,8 +62,41 @@ interface Lead {
   status: string;
   lastEmailedAt: string | null;
   socialLinks?: string | null;
+  icpScore?: number | null;
+  icpTier?: string | null;
+  matchedProducts?: string | null;
+  aiSummary?: string | null;
   notes?: string | null;
   createdAt: string;
+}
+
+interface LeadDiscoveryTaskItem {
+  id: string;
+  name: string;
+  region: string;
+  industry: string;
+  intervalHours: number;
+  maxLeadsPerRun: number;
+  autoEnrich: boolean;
+  autoQualify: boolean;
+  isEnabled: boolean;
+  lastRunAt: string | null;
+  nextRunAt: string | null;
+  lastRunStatus: string | null;
+  lastRunMessage: string | null;
+  leadsGenerated: number;
+}
+
+function parseMatchedProducts(raw?: string | null, fallback?: string[]): string[] {
+  if (raw) {
+    try {
+      const arr = JSON.parse(raw);
+      if (Array.isArray(arr)) return arr.map(String);
+    } catch {
+      // ignore
+    }
+  }
+  return Array.isArray(fallback) ? fallback : [];
 }
 
 function parseLeadSocial(raw?: string | null): {
@@ -85,6 +124,7 @@ export default function AdminLeadsPage() {
     leadsWithEmail: 0,
     byStatus: {} as Record<string, number>,
     bySource: {} as Record<string, number>,
+    byTier: {} as Record<string, number>,
   });
 
   // Filters
@@ -93,10 +133,12 @@ export default function AdminLeadsPage() {
   const [filterHasEmail, setFilterHasEmail] = useState<'all' | 'true' | 'false'>('all');
   const [filterStatus, setFilterStatus] = useState('');
   const [filterSource, setFilterSource] = useState('');
+  const [filterIcpTier, setFilterIcpTier] = useState('');
+  const [sortBy, setSortBy] = useState<'createdAt' | 'icpScore'>('createdAt');
   const [searchQuery, setSearchQuery] = useState('');
 
-  // Engine Tab & Scraping State
-  const [radarTab, setRadarTab] = useState<'facebook_public' | 'competitor' | 'extension' | 'places'>('facebook_public');
+  // Engine Tab & Scraping State (Compliant Multi-Source Discovery is default)
+  const [radarTab, setRadarTab] = useState<'places' | 'facebook_public' | 'competitor' | 'extension'>('places');
   const [scrapeRegion, setScrapeRegion] = useState('Dubai, UAE');
   const [scrapeIndustry, setScrapeIndustry] = useState('HVAC Contractor');
   const [fbExtraKeywords, setFbExtraKeywords] = useState('insulation OR duct OR MEP');
@@ -108,6 +150,22 @@ export default function AdminLeadsPage() {
     text: string;
     needsKeyOrExtension?: boolean;
   } | null>(null);
+
+  // Batch AI Clean & Qualify state
+  const [isQualifying, setIsQualifying] = useState(false);
+
+  // Automated Discovery Tasks state
+  const [tasksOpen, setTasksOpen] = useState(false);
+  const [discoveryTasks, setDiscoveryTasks] = useState<LeadDiscoveryTaskItem[]>([]);
+  const [tasksLoading, setTasksLoading] = useState(false);
+  const [creatingTask, setCreatingTask] = useState(false);
+  const [runningTaskId, setRunningTaskId] = useState<string | null>(null);
+  const [taskFeedback, setTaskFeedback] = useState<string | null>(null);
+  const [newTaskName, setNewTaskName] = useState('中东 HVAC 工程商定时采集');
+  const [newTaskRegion, setNewTaskRegion] = useState('Dubai, UAE');
+  const [newTaskIndustry, setNewTaskIndustry] = useState('HVAC Contractor');
+  const [newTaskInterval, setNewTaskInterval] = useState(24);
+  const [newTaskMaxLeads, setNewTaskMaxLeads] = useState(20);
 
   // AI Icebreaker Modal Lead
   const [icebreakerLead, setIcebreakerLead] = useState<Lead | null>(null);
@@ -131,7 +189,7 @@ export default function AdminLeadsPage() {
 <p>Would you like us to mail free physical sample swatches or provide a competitive quote for your current bidding phase?</p>
 <p>Best regards,<br>
 <strong>ArmorTherm Commercial Project Engineering Desk</strong><br>
-Web: <a href="https://armortherm.com">www.armortherm.com</a></p>`);
+Web: <a href="https://www.688299.xyz">www.688299.xyz</a></p>`);
   const [isSendingOutreach, setIsSendingOutreach] = useState(false);
   const [outreachResult, setOutreachResult] = useState<string | null>(null);
 
@@ -152,6 +210,8 @@ Web: <a href="https://armortherm.com">www.armortherm.com</a></p>`);
       if (filterIndustry) params.append('industry', filterIndustry);
       if (filterStatus) params.append('status', filterStatus);
       if (filterSource) params.append('source', filterSource);
+      if (filterIcpTier) params.append('icpTier', filterIcpTier);
+      if (sortBy) params.append('sortBy', sortBy);
       if (filterHasEmail !== 'all') params.append('hasEmail', filterHasEmail);
       if (searchQuery) params.append('q', searchQuery);
 
@@ -169,9 +229,127 @@ Web: <a href="https://armortherm.com">www.armortherm.com</a></p>`);
     }
   };
 
+  const fetchDiscoveryTasks = async () => {
+    setTasksLoading(true);
+    try {
+      const res = await fetch('/api/leads/tasks');
+      const data = await res.json();
+      if (Array.isArray(data?.tasks)) {
+        setDiscoveryTasks(data.tasks);
+      }
+    } catch (err) {
+      console.error(err);
+    } finally {
+      setTasksLoading(false);
+    }
+  };
+
   useEffect(() => {
     fetchLeads(1);
-  }, [filterRegion, filterIndustry, filterHasEmail, filterStatus, filterSource]);
+  }, [filterRegion, filterIndustry, filterHasEmail, filterStatus, filterSource, filterIcpTier, sortBy]);
+
+  useEffect(() => {
+    fetchDiscoveryTasks();
+  }, []);
+
+  const handleBatchQualify = async () => {
+    setIsQualifying(true);
+    setCrmBanner(null);
+    try {
+      const res = await fetch('/api/leads/qualify', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          leadIds: selectedIds.length > 0 ? selectedIds : undefined,
+          enrichMissing: true,
+          limit: 20,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'AI 清洗评分失败');
+      setCrmBanner({
+        type: 'success',
+        text: data.message || `已完成 ${data.processed} 条线索的 AI 清洗与 ICP 评分。`,
+      });
+      fetchLeads(pagination.page);
+    } catch (err: any) {
+      setCrmBanner({
+        type: 'error',
+        text: err.message || 'AI 批量清洗评分失败',
+      });
+    } finally {
+      setIsQualifying(false);
+    }
+  };
+
+  const handleCreateDiscoveryTask = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!newTaskName.trim() || !newTaskRegion.trim() || !newTaskIndustry.trim()) return;
+    setCreatingTask(true);
+    setTaskFeedback(null);
+    try {
+      const res = await fetch('/api/leads/tasks', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          name: newTaskName.trim(),
+          region: newTaskRegion.trim(),
+          industry: newTaskIndustry.trim(),
+          intervalHours: Math.max(6, Number(newTaskInterval) || 24),
+          maxLeadsPerRun: Math.max(1, Math.min(25, Number(newTaskMaxLeads) || 20)),
+          autoEnrich: true,
+          autoQualify: true,
+          isEnabled: true,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || '创建任务失败');
+      setTaskFeedback(`已创建定时合规获客任务「${data.task.name}」`);
+      fetchDiscoveryTasks();
+    } catch (err: any) {
+      setTaskFeedback(`创建失败：${err.message}`);
+    } finally {
+      setCreatingTask(false);
+    }
+  };
+
+  const handleToggleDiscoveryTask = async (task: LeadDiscoveryTaskItem) => {
+    try {
+      await fetch(`/api/leads/tasks/${task.id}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ isEnabled: !task.isEnabled }),
+      });
+      fetchDiscoveryTasks();
+    } catch (err) {
+      console.error(err);
+    }
+  };
+
+  const handleRunDiscoveryTaskNow = async (task: LeadDiscoveryTaskItem) => {
+    setRunningTaskId(task.id);
+    setTaskFeedback(null);
+    try {
+      const res = await fetch(`/api/leads/tasks/${task.id}`, { method: 'POST' });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || '执行失败');
+      setTaskFeedback(
+        `任务「${task.name}」执行完成：发现 ${data.result?.totalFound || 0} 条，新增 ${data.result?.newAdded || 0} 条，富化邮箱 ${data.result?.enrichedCount || 0} 条。`
+      );
+      fetchDiscoveryTasks();
+      fetchLeads(1);
+    } catch (err: any) {
+      setTaskFeedback(`执行失败：${err.message}`);
+    } finally {
+      setRunningTaskId(null);
+    }
+  };
+
+  const handleDeleteDiscoveryTask = async (id: string) => {
+    if (!confirm('确认删除该定时获客任务？')) return;
+    await fetch(`/api/leads/tasks/${id}`, { method: 'DELETE' });
+    fetchDiscoveryTasks();
+  };
 
   // Handle Search Enter
   const handleSearchSubmit = (e: React.FormEvent) => {
@@ -425,6 +603,29 @@ Web: <a href="https://armortherm.com">www.armortherm.com</a></p>`);
             </>
           )}
 
+          <button
+            type="button"
+            onClick={handleBatchQualify}
+            disabled={isQualifying}
+            className="px-3.5 py-2 bg-ink hover:bg-stone-800 text-white rounded text-xs font-semibold inline-flex items-center gap-1.5 transition disabled:opacity-50"
+          >
+            <Sparkles className={`w-3.5 h-3.5 text-terracotta ${isQualifying ? 'animate-spin' : ''}`} />
+            {isQualifying
+              ? 'AI 清洗评分中...'
+              : selectedIds.length > 0
+                ? `AI 清洗与 ICP 评分（${selectedIds.length}）`
+                : 'AI Batch Clean & Qualify'}
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setTasksOpen((v) => !v)}
+            className="px-3 py-2 bg-surface hover:bg-wash border border-rule text-ink rounded text-xs font-semibold inline-flex items-center gap-1.5 transition"
+          >
+            <CalendarClock className="w-3.5 h-3.5 text-terracotta" />
+            定时自动获客 ({discoveryTasks.filter((t) => t.isEnabled).length})
+          </button>
+
           <Link
             href="/admin/inquiries"
             className="px-3 py-2 bg-surface hover:bg-wash border border-rule text-ink rounded text-xs font-semibold inline-flex items-center gap-1.5 transition"
@@ -548,10 +749,191 @@ Web: <a href="https://armortherm.com">www.armortherm.com</a></p>`);
         </div>
       </div>
 
-      {/* Live C+D Dual-Engine Scraper & Extension Hub */}
+      {/* Automated Discovery Tasks Panel */}
+      {tasksOpen && (
+        <div className="glass-panel p-6 space-y-4 border border-terracotta-border">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-rule pb-3">
+            <div>
+              <h2 className="text-sm font-bold text-ink flex items-center gap-1.5">
+                <CalendarClock className="w-4 h-4 text-terracotta" />
+                Automated Discovery Tasks（PM2 集群锁保护 · 定时合规获客任务）
+              </h2>
+              <p className="text-[11px] text-graphite mt-0.5">
+                基于 OSM Overpass / Photon / GLEIF / Wikidata / 官方 Search API 自动按周期发现、官网富化并完成 AI ICP 分层评分（最小周期 ≥ 6 小时，单次上限 ≤ 25 条）。
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setTasksOpen(false)}
+              className="text-xs text-graphite hover:text-ink font-semibold"
+            >
+              收起面板
+            </button>
+          </div>
+
+          <form onSubmit={handleCreateDiscoveryTask} className="grid grid-cols-1 md:grid-cols-12 gap-3 text-xs items-end">
+            <div className="md:col-span-3">
+              <label className="block text-ink font-semibold mb-1">任务名称 *</label>
+              <input
+                type="text"
+                required
+                value={newTaskName}
+                onChange={(e) => setNewTaskName(e.target.value)}
+                className="w-full px-3 py-2"
+              />
+            </div>
+            <div className="md:col-span-3">
+              <SmartRegionPicker
+                value={newTaskRegion}
+                onChange={(val, sug) => {
+                  setNewTaskRegion(val);
+                  if (sug) setNewTaskIndustry(sug);
+                }}
+              />
+            </div>
+            <div className="md:col-span-3">
+              <SmartIndustryPicker
+                value={newTaskIndustry}
+                onChange={(val) => setNewTaskIndustry(val)}
+              />
+            </div>
+            <div className="md:col-span-1">
+              <label className="block text-ink font-semibold mb-1">周期(h≥6)</label>
+              <input
+                type="number"
+                min={6}
+                max={168}
+                value={newTaskInterval}
+                onChange={(e) => setNewTaskInterval(Math.max(6, Number(e.target.value) || 24))}
+                className="w-full px-2.5 py-2"
+              />
+            </div>
+            <div className="md:col-span-2">
+              <button
+                type="submit"
+                disabled={creatingTask}
+                className="w-full py-2.5 bg-terracotta hover:bg-terracotta-hover text-white font-semibold rounded inline-flex items-center justify-center gap-1 disabled:opacity-50"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                {creatingTask ? '创建中...' : '新建定时任务'}
+              </button>
+            </div>
+          </form>
+
+          {taskFeedback && (
+            <div className="p-2.5 rounded bg-emerald-50 border border-emerald-200 text-emerald-900 text-xs">
+              {taskFeedback}
+            </div>
+          )}
+
+          <div className="overflow-x-auto border border-rule rounded bg-surface">
+            <table className="w-full text-left border-collapse text-xs">
+              <thead>
+                <tr className="bg-wash border-b border-rule text-ink">
+                  <th className="py-2.5 px-3 font-bold">任务名称 / 地区与行业</th>
+                  <th className="py-2.5 px-3 font-bold">调度频率</th>
+                  <th className="py-2.5 px-3 font-bold">最近执行结果</th>
+                  <th className="py-2.5 px-3 font-bold">累计入库</th>
+                  <th className="py-2.5 px-3 font-bold text-right">操作</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-rule">
+                {tasksLoading ? (
+                  <tr>
+                    <td colSpan={5} className="py-6 text-center text-graphite">
+                      加载定时任务中...
+                    </td>
+                  </tr>
+                ) : discoveryTasks.length === 0 ? (
+                  <tr>
+                    <td colSpan={5} className="py-6 text-center text-graphite">
+                      暂无定时获客任务，可在上方新建合规自动获客计划。
+                    </td>
+                  </tr>
+                ) : (
+                  discoveryTasks.map((t) => (
+                    <tr key={t.id} className="hover:bg-stonebg/60">
+                      <td className="py-2.5 px-3">
+                        <div className="font-bold text-ink">{t.name}</div>
+                        <div className="text-[11px] text-graphite">
+                          {t.region} · {t.industry} (每次 ≤ {t.maxLeadsPerRun} 条)
+                        </div>
+                      </td>
+                      <td className="py-2.5 px-3 font-mono text-[11px]">
+                        <div>每 {t.intervalHours}h</div>
+                        <span
+                          className={`inline-block mt-0.5 px-1.5 py-0.5 rounded text-[10px] font-bold ${
+                            t.isEnabled
+                              ? 'bg-emerald-50 text-emerald-800 border border-emerald-200'
+                              : 'bg-stonebg text-graphite border border-rule'
+                          }`}
+                        >
+                          {t.isEnabled ? '已启用' : '已暂停'}
+                        </span>
+                      </td>
+                      <td className="py-2.5 px-3 text-[11px] text-graphite max-w-xs">
+                        <div>{t.lastRunStatus || '尚未运行'}</div>
+                        <div className="truncate" title={t.lastRunMessage || ''}>
+                          {t.lastRunMessage || (t.nextRunAt ? `下次：${new Date(t.nextRunAt).toLocaleString()}` : '')}
+                        </div>
+                      </td>
+                      <td className="py-2.5 px-3 font-mono font-bold text-ink">{t.leadsGenerated}</td>
+                      <td className="py-2.5 px-3 text-right">
+                        <div className="inline-flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            disabled={runningTaskId === t.id}
+                            onClick={() => handleRunDiscoveryTaskNow(t)}
+                            className="px-2.5 py-1 rounded bg-terracotta hover:bg-terracotta-hover text-white font-semibold inline-flex items-center gap-1 disabled:opacity-50"
+                          >
+                            <Play className="w-3 h-3" />
+                            {runningTaskId === t.id ? '执行中...' : '立即运行'}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleToggleDiscoveryTask(t)}
+                            className="px-2 py-1 rounded bg-surface border border-rule hover:border-ink text-ink inline-flex items-center gap-1"
+                          >
+                            {t.isEnabled ? <Pause className="w-3 h-3" /> : <Play className="w-3 h-3" />}
+                            {t.isEnabled ? '暂停' : '启用'}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleDeleteDiscoveryTask(t.id)}
+                            className="p-1 rounded hover:bg-red-50 text-graphite hover:text-red-700"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
+      {/* Live Compliant Multi-Source Radar & Extension Hub */}
       <div className="glass-panel p-6 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-rule pb-3">
           <div className="flex flex-wrap items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => {
+                setRadarTab('places');
+                setScrapeMessage(null);
+              }}
+              className={`px-3.5 py-2 rounded text-xs font-semibold flex items-center gap-1.5 border transition ${
+                radarTab === 'places'
+                  ? 'bg-terracotta text-white border-terracotta'
+                  : 'bg-surface text-ink border-rule hover:border-ink'
+              }`}
+            >
+              <ShieldCheck className="w-3.5 h-3.5" />
+              合规多源目录雷达（推荐默认）
+            </button>
             <button
               type="button"
               onClick={() => {
@@ -565,7 +947,7 @@ Web: <a href="https://armortherm.com">www.armortherm.com</a></p>`);
               }`}
             >
               <Radar className="w-3.5 h-3.5" />
-              Facebook 公网雷达（D 引擎）
+              Facebook 官方接口/社交反查雷达
             </button>
             <button
               type="button"
@@ -580,7 +962,7 @@ Web: <a href="https://armortherm.com">www.armortherm.com</a></p>`);
               }`}
             >
               <MessageSquareText className="w-3.5 h-3.5" />
-              同行评论区全量截流（零过滤）
+              同行评论区 AI 意向分层截流
             </button>
             <button
               type="button"
@@ -595,33 +977,18 @@ Web: <a href="https://armortherm.com">www.armortherm.com</a></p>`);
               }`}
             >
               <Chrome className="w-3.5 h-3.5" />
-              Chrome 侧边栏插件（C 引擎）
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setRadarTab('places');
-                setScrapeMessage(null);
-              }}
-              className={`px-3.5 py-2 rounded text-xs font-semibold flex items-center gap-1.5 border transition ${
-                radarTab === 'places'
-                  ? 'bg-terracotta text-white border-terracotta'
-                  : 'bg-surface text-ink border-rule hover:border-ink'
-              }`}
-            >
-              <Search className="w-3.5 h-3.5" />
-              全球地图目录采集
+              Chrome 侧边栏插件（人机协同）
             </button>
           </div>
           <span className="text-[11px] text-graphite flex items-center gap-1">
             <Info className="w-3.5 h-3.5 text-terracotta" />
-            {radarTab === 'facebook_public'
-              ? '不登录 FB 账号，通过公开索引批量发现行业商业主页并自动打 ICP 意向分'
-              : radarTab === 'competitor'
-                ? 'AI 精准发现全球与区域同行主页，100% 零过滤全量采集所有评论客户（不漏任何一个水评论买家）'
-                : radarTab === 'extension'
-                  ? '配合 Chrome 右侧边栏，浏览 FB 主页/同行评论区时一键全量入库并套用同类模板直达私信'
-                  : '支持欧美、中东、东南亚等任意城市与工程关键词'}
+            {radarTab === 'places'
+              ? '零 Key 自动联查 OSM Overpass / Photon / GLEIF / Wikidata，严格遵守 robots.txt 与 SSRF 安全策略'
+              : radarTab === 'facebook_public'
+                ? '配置 Serper/Brave/SerpApi 可直搜 FB 主页；未配置时自动走合规开源目录 + 官网 Schema sameAs 反查'
+                : radarTab === 'competitor'
+                  ? 'AI 自动评估评论采购意向并按 HIGH/MEDIUM/LOW 分层勾选，不触碰反爬或账号风控'
+                  : '配合 Chrome 右侧边栏，仅在人工浏览页点击时提取公开商机'}
           </span>
         </div>
 
@@ -850,14 +1217,37 @@ Web: <a href="https://armortherm.com">www.armortherm.com</a></p>`);
             className="px-3 py-1.5 text-xs"
           >
             <option value="">全部来源 (All Sources)</option>
+            <option value="OPENSTREETMAP">开放地图目录 (OSM/Photon)</option>
+            <option value="GLEIF_REGISTRY">GLEIF 国际企业注册库</option>
+            <option value="WIKIDATA_KG">Wikidata 开放企业图谱</option>
+            <option value="GOOGLE_PLACES">Google Places / Serper</option>
             <option value="FACEBOOK_ALL">Facebook 全部线索</option>
             <option value="FACEBOOK_LEAD_ADS">FB 投流表单 (Webhook 自动入库)</option>
             <option value="FACEBOOK_COMMENT">FB 同行评论区截流</option>
-            <option value="FACEBOOK_EXTENSION">FB 侧边栏插件 (C 引擎)</option>
-            <option value="FACEBOOK_PUBLIC">FB 公网雷达 (D 引擎)</option>
-            <option value="GOOGLE_PLACES">Google Places</option>
-            <option value="OPENSTREETMAP">开放地图目录 (OSM/Photon)</option>
-            <option value="GLEIF_REGISTRY">GLEIF 国际企业注册库</option>
+            <option value="FACEBOOK_EXTENSION">FB 侧边栏插件</option>
+            <option value="FACEBOOK_PUBLIC">FB 官方检索/官网反查</option>
+          </select>
+
+          {/* ICP Tier Filter */}
+          <select
+            value={filterIcpTier}
+            onChange={(e) => setFilterIcpTier(e.target.value)}
+            className="px-3 py-1.5 text-xs"
+          >
+            <option value="">全部 ICP 分层</option>
+            <option value="HIGH">HIGH (≥75 强匹配)</option>
+            <option value="MEDIUM">MEDIUM (55–74 中意向)</option>
+            <option value="LOW">LOW (&lt;55 待验证)</option>
+          </select>
+
+          {/* Sort By */}
+          <select
+            value={sortBy}
+            onChange={(e) => setSortBy(e.target.value as 'createdAt' | 'icpScore')}
+            className="px-3 py-1.5 text-xs"
+          >
+            <option value="createdAt">按创建时间排序</option>
+            <option value="icpScore">按 ICP 评分降序</option>
           </select>
 
           {/* Status Filter */}
@@ -933,6 +1323,13 @@ Web: <a href="https://armortherm.com">www.armortherm.com</a></p>`);
                 leads.map((lead) => {
                   const isSelected = selectedIds.includes(lead.id);
                   const social = parseLeadSocial(lead.socialLinks);
+                  const resolvedScore =
+                    typeof lead.icpScore === 'number' ? lead.icpScore : social.icpScore;
+                  const resolvedTier = lead.icpTier || social.icpTier;
+                  const resolvedProducts = parseMatchedProducts(
+                    lead.matchedProducts,
+                    social.matchedProducts
+                  );
                   const isFacebookLead =
                     lead.source === 'FACEBOOK_EXTENSION' ||
                     lead.source === 'FACEBOOK_PUBLIC' ||
@@ -982,20 +1379,26 @@ Web: <a href="https://armortherm.com">www.armortherm.com</a></p>`);
                               FB 雷达
                             </span>
                           )}
-                          {(lead.source === 'OPENSTREETMAP' || lead.source === 'GLEIF_REGISTRY') && (
+                          {(lead.source === 'OPENSTREETMAP' || lead.source === 'GLEIF_REGISTRY' || lead.source === 'WIKIDATA_KG') && (
                             <span className="px-1.5 py-0.5 rounded bg-stonebg text-graphite border border-rule font-mono text-[10px] font-bold">
-                              {lead.source === 'GLEIF_REGISTRY' ? 'GLEIF 企业库' : '开放地图'}
+                              {lead.source === 'GLEIF_REGISTRY'
+                                ? 'GLEIF 企业库'
+                                : lead.source === 'WIKIDATA_KG'
+                                  ? 'Wikidata 图谱'
+                                  : '开放地图'}
                             </span>
                           )}
-                          {typeof social.icpScore === 'number' && (
+                          {typeof resolvedScore === 'number' && (
                             <span
                               className={`px-1.5 py-0.5 rounded font-mono text-[10px] font-bold border ${
-                                social.icpScore >= 75
+                                resolvedTier === 'HIGH' || resolvedScore >= 75
                                   ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
-                                  : 'bg-amber-50 text-amber-800 border-amber-200'
+                                  : resolvedTier === 'MEDIUM' || resolvedScore >= 55
+                                    ? 'bg-amber-50 text-amber-800 border-amber-200'
+                                    : 'bg-stonebg text-graphite border-rule'
                               }`}
                             >
-                              ICP {social.icpScore}
+                              {resolvedTier ? `${resolvedTier} · ` : ''}ICP {resolvedScore}
                             </span>
                           )}
                           {lead.rating && (
@@ -1005,9 +1408,14 @@ Web: <a href="https://armortherm.com">www.armortherm.com</a></p>`);
                             </span>
                           )}
                         </div>
-                        <span className="text-[11px] text-terracotta font-medium">
+                        <span className="text-[11px] text-terracotta font-medium block">
                           {lead.industry || 'Business'}
                         </span>
+                        {resolvedProducts.length > 0 && (
+                          <span className="text-[10px] text-graphite block mt-0.5 truncate max-w-xs" title={lead.aiSummary || resolvedProducts.join(', ')}>
+                            匹配：{resolvedProducts.slice(0, 2).join(' / ')}
+                          </span>
+                        )}
                       </td>
 
                       {/* Region & Address */}

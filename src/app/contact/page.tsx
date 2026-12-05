@@ -9,10 +9,32 @@ export const revalidate = 60;
 
 export async function generateMetadata(): Promise<Metadata> {
   const settings = await getAllSettings();
+  const baseUrl = settings.canonicalBaseUrl.replace(/\/+$/, '');
+  const title = 'Contact, RFQ Quotation & Video Factory Tour';
+  const fullTitle = `${title} | ${settings.companyName}`;
+  const description =
+    'Contact ArmorTherm international engineering desk for direct factory quotations, free material sample boxes, or a live WhatsApp/Zoom factory inspection.';
+
   return {
-    title: `Contact, RFQ Quotation & Video Factory Tour | ${settings.companyName}`,
-    description:
-      'Contact ArmorTherm international engineering desk for direct factory quotations, free material sample boxes, or a live WhatsApp/Zoom factory inspection.',
+    title,
+    description,
+    alternates: {
+      canonical: '/contact',
+    },
+    openGraph: {
+      title: fullTitle,
+      description,
+      url: `${baseUrl}/contact`,
+      siteName: settings.companyName,
+      type: 'website',
+      images: [`${baseUrl}/images/og-cover.jpg`],
+    },
+    twitter: {
+      card: 'summary_large_image',
+      title: fullTitle,
+      description,
+      images: [`${baseUrl}/images/og-cover.jpg`],
+    },
   };
 }
 

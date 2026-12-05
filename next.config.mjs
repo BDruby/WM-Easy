@@ -18,6 +18,7 @@ const nextConfig = {
   compress: true,
   swcMinify: true,
   experimental: {
+    instrumentationHook: true,
     serverComponentsExternalPackages: ['@prisma/client', 'bcryptjs', 'ioredis', 'node-cron', 'sharp'],
   },
 };

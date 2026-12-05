@@ -25,8 +25,10 @@ export default function Footer() {
   const [categories, setCategories] = useState<Array<{ id: string; name: string; slug: string }>>([
     { id: '1', name: 'Glass Wool Insulation', slug: 'glass-wool-insulation' },
     { id: '2', name: 'Closed-Cell Rubber Foam', slug: 'rubber-foam-insulation' },
-    { id: '3', name: 'Acoustic Soundproofing Panels', slug: 'acoustic-soundproofing-panels' },
-    { id: '4', name: 'Removable Valve Jackets', slug: 'removable-insulation-jackets' },
+    { id: '3', name: 'Basalt Rock Wool Insulation', slug: 'rock-wool-insulation' },
+    { id: '4', name: 'XPS Insulation Board', slug: 'xps-insulation-board' },
+    { id: '5', name: 'Acoustic Soundproofing Panels', slug: 'acoustic-soundproofing-panels' },
+    { id: '6', name: 'Removable Valve Jackets', slug: 'removable-insulation-jackets' },
   ]);
 
   const [settings, setSettings] = useState({
@@ -50,7 +52,16 @@ export default function Footer() {
         ]);
         const catData = await catRes.json();
         if (catData?.categories && catData.categories.length > 0) {
-          setCategories(catData.categories.slice(0, 4));
+          const coreSlugs = new Set([
+            'glass-wool-insulation',
+            'rubber-foam-insulation',
+            'rock-wool-insulation',
+            'xps-insulation-board',
+            'acoustic-soundproofing-panels',
+            'removable-insulation-jackets',
+          ]);
+          const coreCats = catData.categories.filter((c: any) => coreSlugs.has(c.slug));
+          setCategories(coreCats.length >= 6 ? coreCats.slice(0, 6) : catData.categories.slice(0, 6));
         }
         const setData = await setRes.json();
         if (setData?.settings) {

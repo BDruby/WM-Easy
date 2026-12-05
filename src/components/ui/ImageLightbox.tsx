@@ -281,6 +281,13 @@ export default function ImageLightbox({
             src={currentItem.src}
             alt={currentItem.alt}
             draggable={false}
+            onError={(e) => {
+              const target = e.currentTarget;
+              if (!target.dataset.fb) {
+                target.dataset.fb = '1';
+                target.src = '/images/products/glass-wool-blanket.webp';
+              }
+            }}
             className="max-w-[85vw] max-h-[74vh] w-auto h-auto object-contain block"
           />
         </div>
@@ -312,7 +319,18 @@ export default function ImageLightbox({
               }`}
             >
               {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={item.src} alt={item.alt} className="w-full h-full object-contain p-0.5" />
+              <img
+                src={item.src}
+                alt={item.alt}
+                onError={(e) => {
+                  const target = e.currentTarget;
+                  if (!target.dataset.fb) {
+                    target.dataset.fb = '1';
+                    target.src = '/images/products/glass-wool-blanket.webp';
+                  }
+                }}
+                className="w-full h-full object-contain p-0.5"
+              />
             </button>
           ))
         ) : (

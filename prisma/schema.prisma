@@ -203,23 +203,50 @@ model MediaAsset {
 }
 
 model MarketingLead {
-  id            String    @id @default(uuid())
-  companyName   String
-  industry      String?
-  region        String?
-  address       String?
-  phone         String?
-  website       String?
-  email         String?
-  rating        Float?
-  reviewCount   Int?
-  source        String    @default("GOOGLE_PLACES") // GOOGLE_PLACES, OPENSTREETMAP, SEARCH, MANUAL
-  placeId       String?   @unique
-  status        String    @default("PENDING") // PENDING, EMAILED, REPLIED, INVALID
-  lastEmailedAt DateTime?
-  socialLinks   String?   @db.Text
-  notes         String?   @db.Text
-  createdAt     DateTime  @default(now())
-  updatedAt     DateTime  @updatedAt
+  id              String    @id @default(uuid())
+  companyName     String
+  industry        String?
+  region          String?
+  address         String?
+  phone           String?
+  website         String?
+  domain          String?
+  email           String?
+  rating          Float?
+  reviewCount     Int?
+  source          String    @default("GOOGLE_PLACES") // GOOGLE_PLACES, OPENSTREETMAP, SEARCH, MANUAL
+  placeId         String?   @unique
+  status          String    @default("PENDING") // PENDING, EMAILED, REPLIED, INVALID
+  lastEmailedAt   DateTime?
+  socialLinks     String?   @db.Text
+  icpScore        Int?
+  icpTier         String?
+  matchedProducts String?   @db.Text
+  aiSummary       String?   @db.Text
+  notes           String?   @db.Text
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  @@index([domain])
+  @@index([icpTier])
+}
+
+model LeadDiscoveryTask {
+  id             String    @id @default(uuid())
+  name           String
+  region         String
+  industry       String
+  intervalHours  Int       @default(24)
+  maxLeadsPerRun Int       @default(20)
+  autoEnrich     Boolean   @default(true)
+  autoQualify    Boolean   @default(true)
+  isEnabled      Boolean   @default(true)
+  lastRunAt      DateTime?
+  nextRunAt      DateTime?
+  lastRunStatus  String?
+  lastRunMessage String?   @db.Text
+  leadsGenerated Int       @default(0)
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
 }
 

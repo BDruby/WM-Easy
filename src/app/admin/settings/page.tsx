@@ -52,6 +52,38 @@ export default function AdminSettingsPage() {
   const [vFileSuccess, setVFileSuccess] = useState('');
   const [vFileError, setVFileError] = useState('');
 
+  // IndexNow push state
+  const [pushingIndexNow, setPushingIndexNow] = useState(false);
+  const [indexNowResult, setIndexNowResult] = useState<{ ok: boolean; message: string } | null>(null);
+
+  const handlePushIndexNow = async () => {
+    setPushingIndexNow(true);
+    setIndexNowResult(null);
+    try {
+      const res = await fetch('/api/seo/indexnow', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({}),
+      });
+      const data = await res.json();
+      if (data.success) {
+        setIndexNowResult({
+          ok: true,
+          message: `Successfully pushed ${data.submitted || 0} URLs to IndexNow (HTTP ${data.status || 200}).`,
+        });
+      } else {
+        setIndexNowResult({
+          ok: false,
+          message: data.error || `IndexNow push returned status ${data.status || res.status}.`,
+        });
+      }
+    } catch (err: any) {
+      setIndexNowResult({ ok: false, message: err?.message || 'Network error calling IndexNow.' });
+    } finally {
+      setPushingIndexNow(false);
+    }
+  };
+
   useEffect(() => {
     fetch('/api/settings')
       .then((r) => r.json())
@@ -350,7 +382,7 @@ export default function AdminSettingsPage() {
                   type="text"
                   value={settings.canonicalBaseUrl || ''}
                   onChange={(e) => handleChange('canonicalBaseUrl', e.target.value)}
-                  placeholder="https://www.armortherm.com"
+                  placeholder="https://www.688299.xyz"
                   className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3.5 py-2.5 text-white font-mono"
                 />
               </div>
@@ -361,7 +393,29 @@ export default function AdminSettingsPage() {
                   type="text"
                   value={settings.googleSearchConsoleVerification || ''}
                   onChange={(e) => handleChange('googleSearchConsoleVerification', e.target.value)}
-                  placeholder="e.g. google-site-verification=xxxx"
+                  placeholder="e.g. google-site-verification token"
+                  className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3.5 py-2.5 text-white font-mono"
+                />
+              </div>
+
+              <div>
+                <label className="block text-slate-300 font-semibold mb-1">Google Analytics 4 (GA4) Measurement ID</label>
+                <input
+                  type="text"
+                  value={settings.googleAnalyticsId || ''}
+                  onChange={(e) => handleChange('googleAnalyticsId', e.target.value)}
+                  placeholder="G-XXXXXXXXXX"
+                  className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3.5 py-2.5 text-white font-mono"
+                />
+              </div>
+
+              <div>
+                <label className="block text-slate-300 font-semibold mb-1">IndexNow API Key (Bing / Yandex / Seznam)</label>
+                <input
+                  type="text"
+                  value={settings.indexNowKey || ''}
+                  onChange={(e) => handleChange('indexNowKey', e.target.value)}
+                  placeholder="armortherm-indexnow-688299"
                   className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3.5 py-2.5 text-white font-mono"
                 />
               </div>
@@ -378,6 +432,65 @@ export default function AdminSettingsPage() {
                 placeholder="High-density entity definition parsed by ChatGPT Search and PerplexityBot..."
                 className="w-full bg-slate-950 border border-slate-700 rounded-xl p-3 text-white"
               />
+            </div>
+
+            {/* IndexNow Push & GSC / Bing / GA4 Operations Checklist */}
+            <div className="p-5 rounded-2xl bg-slate-900/70 border border-slate-800 space-y-4">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-800 pb-3">
+                <div>
+                  <h3 className="text-sm font-bold text-white flex items-center gap-2">
+                    <Globe2 className="w-4 h-4 text-brand-teal" />
+                    IndexNow Instant Push &amp; Search Console Launch Checklist
+                  </h3>
+                  <p className="text-[11px] text-slate-400 mt-0.5">
+                    Key file active at <code className="text-brand-teal">/{settings.indexNowKey || 'armortherm-indexnow-688299'}.txt</code> · Auto-pings on product/article publish.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={handlePushIndexNow}
+                  disabled={pushingIndexNow}
+                  className="px-4 py-2 bg-brand-teal/20 hover:bg-brand-teal/30 border border-brand-teal/40 text-brand-teal font-bold rounded-xl text-xs transition whitespace-nowrap disabled:opacity-50"
+                >
+                  {pushingIndexNow ? 'Pushing URLs...' : 'Push All URLs to IndexNow'}
+                </button>
+              </div>
+
+              {indexNowResult && (
+                <div
+                  className={`p-3 rounded-xl text-xs flex items-center gap-2 border ${
+                    indexNowResult.ok
+                      ? 'bg-emerald-950/40 border-emerald-800/50 text-emerald-300'
+                      : 'bg-amber-950/40 border-amber-800/50 text-amber-300'
+                  }`}
+                >
+                  {indexNowResult.ok ? (
+                    <CheckCircle2 className="w-4 h-4 flex-shrink-0" />
+                  ) : (
+                    <AlertCircle className="w-4 h-4 flex-shrink-0" />
+                  )}
+                  <span>{indexNowResult.message}</span>
+                </div>
+              )}
+
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-[11px] text-slate-300">
+                <div className="p-3 rounded-xl bg-slate-950/70 border border-slate-800 space-y-1">
+                  <div className="font-bold text-white">1. Google Search Console (GSC)</div>
+                  <p className="text-slate-400">Verify <code className="text-slate-200">https://www.688299.xyz</code> via DNS TXT or meta token above, then submit <code className="text-brand-teal">https://www.688299.xyz/sitemap.xml</code>.</p>
+                </div>
+                <div className="p-3 rounded-xl bg-slate-950/70 border border-slate-800 space-y-1">
+                  <div className="font-bold text-white">2. URL Inspection &amp; Priority Indexing</div>
+                  <p className="text-slate-400">Request indexing in GSC for <code className="text-slate-200">/products</code>, all 6 <code className="text-slate-200">/categories/*</code> hubs, and Tier 1 flagship SKUs.</p>
+                </div>
+                <div className="p-3 rounded-xl bg-slate-950/70 border border-slate-800 space-y-1">
+                  <div className="font-bold text-white">3. Bing Webmaster Tools &amp; IndexNow</div>
+                  <p className="text-slate-400">Import site from GSC into Bing Webmaster Tools, verify <code className="text-slate-200">msvalidate.01</code> in Verification tab, and click &ldquo;Push All URLs to IndexNow&rdquo;.</p>
+                </div>
+                <div className="p-3 rounded-xl bg-slate-950/70 border border-slate-800 space-y-1">
+                  <div className="font-bold text-white">4. Cloudflare Canonical Redirect &amp; GA4</div>
+                  <p className="text-slate-400">Add a 301 redirect rule <code className="text-slate-200">688299.xyz/* -&gt; https://www.688299.xyz/$1</code> in Cloudflare and paste your GA4 ID above.</p>
+                </div>
+              </div>
             </div>
           </div>
         )}
